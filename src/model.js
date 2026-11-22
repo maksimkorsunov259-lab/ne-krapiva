@@ -17,6 +17,17 @@ export function put(s,table,item,expected=null){
  const next={...clone(item),updatedAt:new Date().toISOString()};
  if(index<0)s[table].push(next);else s[table][index]=next;return next;
 }
+export function removeRecord(s,table,patientId,id){
+ const row=own(s,table,patientId).find(record=>record.id===id);
+ if(!row)throw Error('Запись этого пациента не найдена.');
+ s[table]=s[table].filter(record=>record!==row);
+ const formId={days:'day-form',intakes:'intake-form',edema:'edema-form',factors:'factor-form'}[table];
+ if(formId)s.drafts=s.drafts.filter(draft=>draft.patientId!==patientId||draft.key!==formId+':'+id);
+ if(table==='photos'){
+  for(const plan of own(s,'emergency',patientId))if(plan.photoId===id)plan.photoId=null;
+  return {remove:[id]};
+ }
+}
 export function erasePatient(s,id){
  const photoIds=own(s,'photos',id).map(p=>p.id);
  for(const k of TABLES)s[k]=s[k].filter(r=>k==='patients'?r.id!==id:r.patientId!==id);
@@ -53,13 +64,13 @@ const SAFE_ID=/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,100}$/;
 const isObject=v=>v&&typeof v==='object'&&!Array.isArray(v);
 export function validateState(value){
  if(!isObject(value)||value.schema!==SCHEMA)throw Error('Неподдерживаемая версия данных.');
- for(const k of TABLES){if(!Array.isArray(value[k])||value[k].length>100000)throw Error('Повреждён раздел: '+k);const ids=new Set();for(const r of value[k]){if(!isObject(r)||!SAFE_ID.test(r.id||'')||ids.has(r.id))throw Error('Некорректные идентификаторы: '+k);ids.add(r.id);}}
+ for(const k of TABLES){if(!Array.isArray(value[k])||value[k].length>100000)throw Error('Повреждён раздел: '+k);const ids=new Set();for(const r of value[k]){if(!isObject(r)||typeof r.id!=='string'||!SAFE_ID.test(r.id)||ids.has(r.id))throw Error('Некорректные идентификаторы: '+k);ids.add(r.id);}}
  const ids=new Set(value.patients.map(p=>p.id));
  for(const p of value.patients){if(typeof p.name!=='string'||!p.name.trim()||p.name.length>100||typeof p.dob!=='string'||(p.dob&&!dateOK(p.dob))||!Array.isArray(p.diagnoses)||!['self','parent','assisted',''].includes(p.respondent))throw Error('Некорректный профиль пациента.');}
  for(const k of TABLES.filter(k=>k!=='patients'))for(const r of value[k]){if(!ids.has(r.patientId))throw Error('Запись ссылается на отсутствующего пациента.');if(['days','intakes','edema','factors','assessments','photos'].includes(k)&&!dateOK(r.date))throw Error('Некорректная дата записи.');}
  for(const r of value.days)if(!isObject(r.answers)||!isObject(r.context))throw Error('Повреждена суточная запись.');
  const dayKeys=value.days.map(r=>r.patientId+':'+r.date);if(new Set(dayKeys).size!==dayKeys.length)throw Error('В копии несколько суточных записей за одну дату.');
- for(const r of value.plans)if(typeof r.drug!=='string'||!r.drug.trim()||!dateOK(r.start)||!SAFE_ID.test(r.lineage||'')||(r.end&&(!dateOK(r.end)||r.end<r.start)))throw Error('Повреждено назначение.');
+ for(const r of value.plans)if(typeof r.drug!=='string'||!r.drug.trim()||!dateOK(r.start)||typeof r.lineage!=='string'||!SAFE_ID.test(r.lineage)||(r.end&&(!dateOK(r.end)||r.end<r.start)))throw Error('Повреждено назначение.');
  for(const r of value.intakes)if(typeof r.drug!=='string'||!['taken','skipped','unknown'].includes(r.status))throw Error('Повреждена запись о препарате.');
  for(const r of value.factors)if(typeof r.name!=='string'||!r.name.trim()||!['yes','no','unknown'].includes(r.outcome))throw Error('Повреждена запись о факторе.');
  for(const r of value.assessments)if(typeof r.instrumentId!=='string'||!isObject(r.answers)||!isObject(r.result)||!Number.isFinite(r.result.score)||!Number.isInteger(r.ageAtAssessment)||r.ageAtAssessment<0||r.ageAtAssessment>150||!['self','parent','assisted'].includes(r.respondentRole))throw Error('Повреждена оценка.');

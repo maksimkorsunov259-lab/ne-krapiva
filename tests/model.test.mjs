@@ -13,3 +13,25 @@ test('Factor counts require known outcomes; edits do not add events',()=>{const 
 test('Backup add remaps nested patient identities; erase keeps other patients',()=>{const s=state();s.days.push({id:'day',patientId:'p',date:'2026-10-31',answers:{},context:{patientId:'p'},uasRecord:{patientId:'p'}});const incoming=M.subset(s,['p'],false),result=M.mergeBackup(s,incoming,false),newId=result.map.get('p');assert.notEqual(newId,'p');assert.equal(s.days[1].context.patientId,newId);assert.equal(s.days[1].uasRecord.patientId,newId);M.erasePatient(s,'p');assert.equal(s.patients.length,1);assert.equal(s.days[0].patientId,newId);});
 test('Reject corrupted or cross-patient backup references',()=>{const s=state();s.patients.push(patient('p2'));s.days.push({id:'day',patientId:'p',date:'2026-10-31',answers:{},context:{patientId:'p2'}});assert.throws(()=>M.validateState(s));s.days=[];s.photos.push({id:'x',patientId:'p2',date:'2026-10-31',mime:'image/png',kind:'emergency'});s.emergency.push({id:'e',patientId:'p',photoId:'x'});assert.throws(()=>M.validateState(s));});
 test('Optimistic editing rejects a changed record',()=>{const s=state();M.put(s,'questions',{id:'q',patientId:'p',text:'first'});assert.throws(()=>M.put(s,'questions',{id:'q',patientId:'p',text:'stale'},'old-version'));assert.equal(s.questions[0].text,'first');});
+
+test('backup identifiers must be strings', () => {
+ for (const id of [7, ['p']]) {
+  const s = state();
+  s.patients[0].id = id;
+  s.activePatient = id;
+  assert.throws(() => M.validateState(s), /идентификаторы/);
+ }
+});
+
+test('deleting a record clears only its own editing draft', () => {
+ const s = state();
+ s.factors.push({id:'f1', patientId:'p'});
+ s.drafts = [
+  {id:'own', patientId:'p', key:'factor-form:f1'},
+  {id:'similar', patientId:'p', key:'factor-form:f11'},
+  {id:'other', patientId:'p2', key:'factor-form:f1'}
+ ];
+ M.removeRecord(s, 'factors', 'p', 'f1');
+ assert.equal(s.factors.length, 0);
+ assert.deepEqual(s.drafts.map(x=>x.id), ['similar','other']);
+});
