@@ -73,6 +73,19 @@ try:
   manifest=page.evaluate("async()=>await(await fetch('./manifest.webmanifest')).json()");assert manifest['id']=='./' and manifest['scope']=='./';page.evaluate("caches.open('em-moloko:test')")
   cfg=work/'site/src/config.js';cfg.write_text(cfg.read_text().replace(json.loads((ROOT/'package.json').read_text())['version'],'99.0.0'));sw=work/'site/sw.js';sw.write_text(sw.read_text().replace('const CACHE=PREFIX+','const CACHE=PREFIX+"test-update-"+'))
   page.evaluate("async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update()}");page.wait_for_function("!document.getElementById('update').hidden")
+  banner=page.locator('#update')
+  for width in (320,390,480,481,1024):
+   page.set_viewport_size({'width':width,'height':844})
+   text=banner.locator('div').bounding_box()
+   button=banner.get_by_role('button',name='Обновить приложение').bounding_box()
+   assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+   if width<=480:
+    assert button['y']>=text['y']+text['height']
+    assert abs(button['x']-text['x'])<1 and abs(button['width']-text['width'])<1
+   else:
+    assert button['x']>=text['x']+text['width']
+    assert abs((button['y']+button['height']/2)-(text['y']+text['height']/2))<1
+  passed('Update button spans the text column on phones and sits beside it on wider screens')
   page.locator('[name=comment]').fill('Черновик перед обновлением');page.locator('#update-button').click();page.wait_for_timeout(100);assert page.locator('#update').is_visible();page.get_by_role('button',name='Сохранить изменения',exact=True).click();page.wait_for_timeout(100);
   with page.expect_navigation(wait_until='domcontentloaded'):page.locator('#update-button').click()
   page.wait_for_function("document.querySelector('[name=comment]')?.value==='Черновик перед обновлением'");assert (snapshot(page)['days'][0]['comment'])=='Черновик перед обновлением';assert page.evaluate("caches.has('em-moloko:test')");passed('Update waits for open edits, preserves records and unrelated app cache')
