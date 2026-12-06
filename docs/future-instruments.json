@@ -300,7 +300,7 @@
     },
     {
       "id": "aect4w",
-      "name": "AECT · 4 недели",
+      "name": "AECT (4 недели)",
       "domain": "control",
       "age": {
         "min": 12,
@@ -366,7 +366,7 @@
     },
     {
       "id": "aect3m",
-      "name": "AECT · 3 месяца",
+      "name": "AECT (3 месяца)",
       "domain": "control",
       "age": {
         "min": 12,
