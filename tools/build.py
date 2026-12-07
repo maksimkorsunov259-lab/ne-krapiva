@@ -16,7 +16,7 @@ sw='''const PREFIX='ne-krapiva:'+new URL(self.registration.scope).pathname+':';
 const CACHE=PREFIX+BUILD;
 const FILES=ASSETS;
 const URLS=FILES.map(f=>new URL(f,self.registration.scope).href);
-self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll(URLS);})()));
+self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll(URLS.map(url=>new Request(url,{cache:'reload'})));})()));
 self.addEventListener('message',event=>{if(event.data?.type==='ACTIVATE')self.skipWaiting();});
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith(PREFIX)&&key!==CACHE)await caches.delete(key);await self.clients.claim();})()));
 self.addEventListener('fetch',event=>{if(event.request.method!=='GET')return;const u=new URL(event.request.url);const shell=new URL('index.html',self.registration.scope).href;let target=u.href;

@@ -4,6 +4,9 @@ from playwright.sync_api import sync_playwright
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 class Quiet(http.server.SimpleHTTPRequestHandler):
  def log_message(self,*a):pass
+ def end_headers(self):
+  self.send_header('Cache-Control','max-age=600')
+  super().end_headers()
 work=pathlib.Path(tempfile.mkdtemp(prefix='ne-krapiva-test-'));shutil.copytree(ROOT,work/'site')
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(work/'site')))
 threading.Thread(target=server.serve_forever,daemon=True).start();BASE=f'http://127.0.0.1:{server.server_port}/'
@@ -88,6 +91,7 @@ try:
   passed('Update button spans the text column on phones and sits beside it on wider screens')
   page.locator('[name=comment]').fill('Черновик перед обновлением');page.locator('#update-button').click();page.wait_for_timeout(100);assert page.locator('#update').is_visible();page.get_by_role('button',name='Сохранить изменения',exact=True).click();page.wait_for_timeout(100);
   with page.expect_navigation(wait_until='domcontentloaded'):page.locator('#update-button').click()
+  assert page.evaluate("async()=>(await import('./src/config.js')).VERSION")=='99.0.0'
   page.wait_for_function("document.querySelector('[name=comment]')?.value==='Черновик перед обновлением'");assert (snapshot(page)['days'][0]['comment'])=='Черновик перед обновлением';assert page.evaluate("caches.has('em-moloko:test')");passed('Update waits for open edits, preserves records and unrelated app cache')
   assert not errors,errors
   browser.close()
