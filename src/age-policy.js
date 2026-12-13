@@ -10,7 +10,9 @@
     switch(condition){
       case 'any': return true;
       case 'csu': return diagnosed.has('csu');
+      case 'csu_with_wheals': return diagnosed.has('csu') && context.whealsReported === true;
       case 'chronic_urticaria': return chronic;
+      case 'chronic_urticaria_with_wheals': return chronic && context.whealsReported === true;
       case 'angioedema': return context.recurrentAngioedema === true;
       case 'urticaria_or_angioedema': return urticaria || context.recurrentAngioedema === true;
       case 'cold_confirmed': return diagnosed.has('cold');

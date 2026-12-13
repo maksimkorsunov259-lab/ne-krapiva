@@ -5,7 +5,9 @@
     "Draft survives emergency overlay, navigation and reload",
     "Parallel modal save preserves the daily draft",
     "Plan versions and actual dose remain separate",
+    "Only date-effective plan is offered; status is explicit and skipped has no dose",
     "UCT and daily AAS save correct results; incomplete UCT rejected",
+    "Both edema answers are preserved and flagged; no respondent still shows symptoms; short report labels actual windows",
     "Corrupt image with a PNG header rejected before saving",
     "Doctor report contains all entries and saved questions; photos opt in; PDF renders",
     "JSON round-trip includes photos and remaps all patient identities",
@@ -16,6 +18,7 @@
     "Write failure preserves existing data and unsaved form; no false success",
     "Installed shell and emergency plan work offline with persisted data",
     "Mobile and desktop fit; patient picker stays fixed during scrolling",
+    "Update button spans the text column on phones and sits beside it on wider screens",
     "Update waits for open edits, preserves records and unrelated app cache"
   ],
   "browserErrors": []

@@ -1,5 +1,5 @@
 """Real Chromium PWA integration tests; all profiles and photos are synthetic."""
-import functools,http.server,threading,pathlib,tempfile,shutil,json,subprocess,os
+import functools,http.server,threading,pathlib,tempfile,shutil,json,subprocess,os,datetime
 from playwright.sync_api import sync_playwright
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -18,11 +18,11 @@ def nav(page,route):page.locator(f'nav [data-route="{route}"]').click()
 def create(page,name,dob,adult=True):
  if page.locator('#overlay').is_visible():page.locator('#overlay [data-action=profile]:not([data-id])').click()
  else:page.locator('[data-action=profile]').first.click()
- f=page.locator('#profile-form');f.locator('[name=name]').fill(name);f.locator('[name=dob]').fill(dob);f.locator('[name=respondent]').select_option('self' if adult else 'parent');f.locator('[name=urticaria]').check();f.locator('[name=angio]').check();f.locator('[name=confirmed]').check();f.locator('[name=diagnoses][value=csu]').check();f.get_by_role('button',name='Сохранить профиль',exact=True).click();page.wait_for_function("!document.querySelector('#overlay').open")
+ f=page.locator('#profile-form');f.locator('[name=name]').fill(name);f.locator('[name=dob]').fill(dob);f.locator('[name=respondent]').select_option('self' if adult else 'parent');f.locator('[name=wheals]').select_option('yes');f.locator('[name=itch]').select_option('yes');f.locator('[name=recurrentEdema]').select_option('yes');f.locator('[name=confirmed]').check();f.locator('[name=diagnoses][value=csu]').check();f.get_by_role('button',name='Сохранить профиль',exact=True).click();page.wait_for_function("!document.querySelector('#overlay').open")
 def modalclose(page):page.locator('#overlay .dialoghead [data-action=close]').click()
 try:
  with sync_playwright() as pw:
-  browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+  browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
   ctx=browser.new_context(accept_downloads=True);page=ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
   page.goto(BASE);page.evaluate('navigator.serviceWorker.ready');page.reload();page.get_by_role('button',name='Создать профиль пациента').wait_for()
   # Full empty state, profile and a real day.
@@ -34,15 +34,40 @@ try:
   # Draft survives emergency overlay and switching sections, then reload.
   page.locator('[name=comment]').fill('Черновик, который нельзя потерять');act(page,'emergency');assert page.locator('#overlay a[href="tel:112"]').count()==1;modalclose(page);assert page.locator('[name=comment]').input_value()=='Черновик, который нельзя потерять';nav(page,'guide');page.reload();nav(page,'today');assert page.locator('[name=comment]').input_value()=='Черновик, который нельзя потерять';passed('Draft survives emergency overlay, navigation and reload')
   # Submitting another form must not discard this draft.
-  act(page,'intake');f=page.locator('#intake-form');f.locator('[name=drug]').fill('Тестовый препарат');f.locator('[name=amount]').fill('1');f.locator('[name=unit]').fill('таблетка');f.get_by_role('button',name='Сохранить приём').click();page.wait_for_timeout(100);assert page.locator('[name=comment]').input_value()=='Черновик, который нельзя потерять';page.locator('[name=q_itch]').select_option('2');page.get_by_role('button',name='Сохранить изменения',exact=True).click();page.wait_for_timeout(100);passed('Parallel modal save preserves the daily draft')
+  act(page,'intake');f=page.locator('#intake-form');f.locator('[name=drug]').fill('Тестовый препарат');f.locator('[name=status]').select_option('taken');f.locator('[name=amount]').fill('1');f.locator('[name=unit]').fill('таблетка');f.get_by_role('button',name='Сохранить приём').click();page.wait_for_timeout(100);assert page.locator('[name=comment]').input_value()=='Черновик, который нельзя потерять';page.locator('[name=q_itch]').select_option('2');page.get_by_role('button',name='Сохранить изменения',exact=True).click();page.wait_for_timeout(100);passed('Parallel modal save preserves the daily draft')
   # Prescriptions are versioned, actual intake linked to immutable version.
-  nav(page,'guide');page.get_by_role('button',name='Индивидуальный план врача',exact=True).click();page.get_by_role('button',name='Добавить назначение',exact=True).click();f=page.locator('#plan-form');f.locator('[name=drug]').fill('Назначение A');f.locator('[name=dose]').fill('Тестовая доза A');f.get_by_role('button',name='Сохранить назначение').click();page.wait_for_timeout(100);plan_id=snapshot(page)['plans'][0]['id'];nav(page,'today');act(page,'intake');f=page.locator('#intake-form');f.locator('[name=planId]').select_option(plan_id);assert f.locator('[name=amount]').input_value()=='';f.locator('[name=drug]').fill('Назначение A');f.locator('[name=amount]').fill('2');f.get_by_role('button',name='Сохранить приём').click();page.wait_for_timeout(100)
+  nav(page,'guide');page.get_by_role('button',name='Индивидуальный план врача',exact=True).click();page.get_by_role('button',name='Добавить назначение',exact=True).click();f=page.locator('#plan-form');f.locator('[name=drug]').fill('Назначение A');f.locator('[name=dose]').fill('Тестовая доза A');f.get_by_role('button',name='Сохранить назначение').click();page.wait_for_timeout(100);plan_id=snapshot(page)['plans'][0]['id'];nav(page,'today');act(page,'intake');f=page.locator('#intake-form');f.locator('[name=planId]').select_option(plan_id);assert f.locator('[name=amount]').input_value()=='';f.locator('[name=drug]').fill('Назначение A');f.locator('[name=status]').select_option('taken');f.locator('[name=amount]').fill('2');f.get_by_role('button',name='Сохранить приём').click();page.wait_for_timeout(100)
   nav(page,'guide');page.get_by_role('button',name='Индивидуальный план врача',exact=True).click();page.get_by_role('button',name='Изменить назначение',exact=True).click();f=page.locator('#plan-form');f.locator('[name=dose]').fill('Тестовая доза B');f.get_by_role('button',name='Сохранить назначение').click();page.wait_for_timeout(100);s=snapshot(page);assert len(s['plans'])==2;assert s['intakes'][1]['planSnapshot']['dose']=='Тестовая доза A';passed('Plan versions and actual dose remain separate')
+  assert page.get_by_role('heading',name='Действуют сейчас').locator('..').get_by_text('Тестовая доза B',exact=False).count()==1
+  assert page.get_by_role('heading',name='Архив').locator('..').get_by_text('Тестовая доза A',exact=False).count()==1
+  latest=next(x for x in s['plans'] if x['id']!=plan_id)
+  nav(page,'today');act(page,'intake');f=page.locator('#intake-form');assert f.locator('[name=status]').input_value()==''
+  assert f.locator('[name=planId] option').evaluate_all('(opts)=>opts.map(o=>o.value)')==['',latest['id']]
+  f.locator('[name=drug]').fill('Тестовое фактическое средство');f.get_by_role('button',name='Сохранить приём').click();f.locator('.form-error').wait_for()
+  f.locator('[name=amount]').fill('2');f.locator('[name=status]').select_option('skipped');assert f.locator('[name=amount]').is_disabled()
+  f.get_by_role('button',name='Сохранить приём').click();page.wait_for_function("!document.querySelector('#overlay').open");assert snapshot(page)['intakes'][-1]['amount']==''
+  passed('Only date-effective plan is offered; status is explicit and skipped has no dose')
   # Questionnaire and missing answers.
   nav(page,'control');page.locator('[data-action=questionnaire][data-id=uct]').click();f=page.locator('#assessment-form');f.get_by_role('button',name='Сохранить результат').click();assert f.locator('.form-error').is_visible();assert len(snapshot(page)['assessments'])==0
   for name in ['symptoms','life','treatment','control']:f.locator(f'[name=q_{name}]').select_option('4')
   f.get_by_role('button',name='Сохранить результат').click();page.wait_for_timeout(100);assert snapshot(page)['assessments'][0]['result']['score']==16
   page.locator('[data-action=questionnaire][data-id=aas7]').click();f=page.locator('#assessment-form');f.locator('[name=q_presence]').select_option('no');f.get_by_role('button',name='Сохранить результат').click();page.wait_for_timeout(100);assert snapshot(page)['assessments'][1]['result']['score']==0;passed('UCT and daily AAS save correct results; incomplete UCT rejected')
+  nav(page,'today'); f=page.locator('#day-form'); f.locator('[name=swelling][value=yes]').check()
+  notice=f.locator('[data-edema-review]'); assert notice.is_visible()
+  f.locator('[name=respondent]').select_option('');f.get_by_role('button',name='Сохранить изменения',exact=True).click()
+  page.wait_for_timeout(100);assert snapshot(page)['days'][0]['uasRecord'] is None
+  nav(page,'diary');page.locator('[data-route=report]').click()
+  rep=page.locator('#report-content')
+  assert 'Менее 20 волдырей' in rep.inner_text() and 'не указано, кто заполнял запись' in rep.inner_text()
+  assert 'расходятся по наличию отёка' in rep.inner_text()
+  d=page.locator('#range-form'); end=datetime.date.fromisoformat(d.locator('[name=to]').input_value())
+  d.locator('[name=from]').fill((end-datetime.timedelta(days=2)).isoformat());d.get_by_role('button',name='Показать').click()
+  page.wait_for_function("document.querySelector('#report-content')?.innerText.includes('Окно индекса начинается раньше выбранного периода отчёта')")
+  assert rep.get_by_text('Полностью заполнено 0 из 7 суток.',exact=False).count()>=1
+  nav(page,'today');f=page.locator('#day-form');f.locator('[name=respondent]').select_option('self');f.locator('[name=swelling][value=no]').check()
+  assert f.locator('[data-edema-review]').is_hidden()
+  f.get_by_role('button',name='Сохранить изменения',exact=True).click();page.wait_for_timeout(100)
+  passed('Both edema answers are preserved and flagged; no respondent still shows symptoms; short report labels actual windows')
   # Reject a file that only pretends to have a PNG signature.
   assert page.evaluate("async()=>{const d=await import('./src/storage.js');try{await d.checkImage(new Blob([new Uint8Array([137,80,78,71,13,10,26,10])],{type:'image/png'}));return false}catch{return true}}")
   passed('Corrupt image with a PNG header rejected before saving')

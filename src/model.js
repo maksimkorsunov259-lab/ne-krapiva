@@ -8,8 +8,23 @@ export const shift=(d,n)=>new Date(Date.parse(d+'T00:00:00Z')+n*86400000).toISOS
 export const TABLES=['patients','days','plans','intakes','edema','factors','assessments','photos','emergency','questions','drafts'];
 export const empty=()=>({schema:SCHEMA,revision:0,updatedAt:new Date().toISOString(),activePatient:null,...Object.fromEntries(TABLES.map(k=>[k,[]]))});
 export function patient(s,id){return s.patients.find(p=>p.id===id);}
-export function context(p,date=today(),role=p.respondent){return {patientId:p.id,dob:p.dob,assessmentDate:date,respondentRole:role,
- diagnosisConfirmed:p.confirmed===true,diagnoses:p.diagnoses||[],urticariaReported:p.urticaria===true,recurrentAngioedema:p.angio===true,pregnancy:p.pregnancy===true,lactation:p.lactation===true,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'};}
+export function profilePhenotype(p){
+ // The old combined wheals/itch checkbox cannot tell which symptom was present.
+ const value=(key,fallback='')=>['yes','no',''].includes(p[key])?p[key]:fallback;
+ return {wheals:value('wheals'),itch:value('itch'),recurrentEdema:value('recurrentEdema',p.angio===true?'yes':'')};
+}
+export function context(p,date=today(),role=p.respondent){const phenotype=profilePhenotype(p);return {patientId:p.id,dob:p.dob,assessmentDate:date,respondentRole:role,
+ diagnosisConfirmed:p.confirmed===true,diagnoses:p.diagnoses||[],urticariaReported:phenotype.wheals==='yes'||phenotype.itch==='yes',whealsReported:phenotype.wheals==='yes',itchReported:phenotype.itch==='yes',recurrentAngioedema:phenotype.recurrentEdema==='yes',pregnancy:p.pregnancy===true,lactation:p.lactation===true,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'};}
+export function recordedUASDefinition(row){
+ if(!row || (!row.uasRecord && !row.uasDefinitionId && !Object.hasOwn(row.answers||{},'wheals') && !Object.hasOwn(row.answers||{},'itch')))return null;
+ const current=globalThis.NKInstrumentRegistry.instruments.find(t=>t.id==='uas7').languageVersion.version;
+ return (row.uasDefinitionId==='uas24' || row.uasRecord?.instrumentVersion===current)?'uas24':'uas24-legacy';
+}
+export function dayUAS(p,date,row){
+ const historical=recordedUASDefinition(row);
+ const eligible=globalThis.NKAgePolicy.select(context(p,date)).selected.some(t=>t.id==='uas7');
+ return {show:eligible||!!historical,locked:!!historical&&(historical==='uas24-legacy'||!eligible),definitionId:historical||'uas24'};
+}
 export function own(s,table,id){return s[table].filter(r=>r.patientId===id);}
 export function put(s,table,item,expected=null){
  const index=s[table].findIndex(r=>r.id===item.id);
@@ -35,8 +50,31 @@ export function erasePatient(s,id){
 }
 export function activePlans(s,id,date){
  const map=new Map();for(const p of own(s,'plans',id).filter(p=>p.start<=date)){
-  const old=map.get(p.lineage);if(!old||p.start>old.start||(p.start===old.start&&p.createdAt>old.createdAt))map.set(p.lineage,p);
+  const old=map.get(p.lineage);if(!old||p.start>old.start||(p.start===old.start&&p.createdAt>=old.createdAt))map.set(p.lineage,p);
  }return [...map.values()].filter(p=>!p.end||p.end>=date);
+}
+// Keep the original version for an unchanged historical intake; do not use it for a new link.
+export function intakePlanChoices(s,id,date,old){
+ if(!dateOK(date))return [];
+ const active=activePlans(s,id,date).map(plan=>({plan,historical:false}));
+ if(old?.patientId===id&&old.date===date&&old.planId&&old.planSnapshot?.id===old.planId&&!active.some(x=>x.plan.id===old.planId))
+   active.push({plan:old.planSnapshot,historical:true});
+ return active;
+}
+export function resolveIntakePlan(s,id,date,planId,old){
+ if(!planId)return null;
+ if(old?.patientId===id&&old.date===date&&old.planId===planId&&old.planSnapshot?.id===planId)return clone(old.planSnapshot);
+ const found=activePlans(s,id,date).find(r=>r.id===planId);
+ if(!found)throw Error('Это назначение не действовало на дату приёма. Выберите действовавшее или сохраните приём без связи с назначением.');
+ return clone(found);
+}
+export function planTimeline(s,id,r){
+ const chosen=activePlans(s,id,r.start).some(x=>x.id===r.id);
+ if(!chosen)return {used:false,end:null};
+ const next=own(s,'plans',id).filter(p=>p.lineage===r.lineage&&p.start>r.start).map(p=>p.start).sort()[0];
+ const replacedEnd=next?shift(next,-1):null;
+ const end=[r.end,replacedEnd].filter(Boolean).sort()[0]||null;
+ return {used:true,end};
 }
 export function savePlan(s,p){
  if(!p.drug?.trim()||!dateOK(p.start))throw Error('Укажите препарат и дату действия назначения.');
@@ -49,6 +87,15 @@ export function saveDay(s,row){
  const duplicate=own(s,'days',row.patientId).find(r=>r.date===row.date&&r.id!==row.id);
  if(duplicate)throw Error('За этот день уже есть запись. Откройте её для изменения.');
  return put(s,'days',row,row.expected??null);
+}
+export function edemaMismatch(day, assessment) {
+ const a=day?.swelling,b=assessment?.answers?.presence;
+ return Boolean(day?.patientId && day.patientId===assessment?.patientId && day.date===assessment.date &&
+   assessment.instrumentId==='aas24' && ['yes','no'].includes(a) && ['yes','no'].includes(b) && a!==b);
+}
+export function edemaMismatchDates(days, assessments) {
+ const byDate=new Map(days.map(day=>[day.patientId+':'+day.date,day]));
+ return [...new Set(assessments.filter(a=>edemaMismatch(byDate.get(a.patientId+':'+a.date),a)).map(a=>a.date))].sort();
 }
 export function period(s,id,from,to){
  if(!dateOK(from)||!dateOK(to)||from>to)throw Error('Начало периода должно быть не позднее окончания.');
@@ -66,7 +113,7 @@ export function validateState(value){
  if(!isObject(value)||value.schema!==SCHEMA)throw Error('Неподдерживаемая версия данных.');
  for(const k of TABLES){if(!Array.isArray(value[k])||value[k].length>100000)throw Error('Повреждён раздел: '+k);const ids=new Set();for(const r of value[k]){if(!isObject(r)||typeof r.id!=='string'||!SAFE_ID.test(r.id)||ids.has(r.id))throw Error('Некорректные идентификаторы: '+k);ids.add(r.id);}}
  const ids=new Set(value.patients.map(p=>p.id));
- for(const p of value.patients){if(typeof p.name!=='string'||!p.name.trim()||p.name.length>100||typeof p.dob!=='string'||(p.dob&&!dateOK(p.dob))||!Array.isArray(p.diagnoses)||!['self','parent','assisted',''].includes(p.respondent))throw Error('Некорректный профиль пациента.');}
+ for(const p of value.patients){if(typeof p.name!=='string'||!p.name.trim()||p.name.length>100||typeof p.dob!=='string'||(p.dob&&!dateOK(p.dob))||!Array.isArray(p.diagnoses)||!['self','parent','assisted',''].includes(p.respondent))throw Error('Некорректный профиль пациента.');if(['wheals','itch','recurrentEdema'].some(k=>p[k]!==undefined&&!['','yes','no'].includes(p[k])))throw Error('Некорректные сведения о симптомах.');}
  for(const k of TABLES.filter(k=>k!=='patients'))for(const r of value[k]){if(!ids.has(r.patientId))throw Error('Запись ссылается на отсутствующего пациента.');if(['days','intakes','edema','factors','assessments','photos'].includes(k)&&!dateOK(r.date))throw Error('Некорректная дата записи.');}
  for(const r of value.days)if(!isObject(r.answers)||!isObject(r.context))throw Error('Повреждена суточная запись.');
  const dayKeys=value.days.map(r=>r.patientId+':'+r.date);if(new Set(dayKeys).size!==dayKeys.length)throw Error('В копии несколько суточных записей за одну дату.');
