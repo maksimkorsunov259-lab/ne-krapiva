@@ -27,6 +27,14 @@ try:
   page.goto(BASE);page.evaluate('navigator.serviceWorker.ready');page.reload();page.get_by_role('button',name='Создать профиль пациента').wait_for()
   # Full empty state, profile and a real day.
   assert page.locator('[data-family-empty]').is_visible()
+  background=page.evaluate("()=>getComputedStyle(document.documentElement).backgroundColor")
+  strip=page.locator('[data-family-empty]').evaluate("(el)=>getComputedStyle(el).backgroundColor")
+  assert strip=='rgb(240, 231, 240)' and background=='rgb(223, 215, 226)'
+  page.set_viewport_size({'width':390,'height':844})
+  assert page.evaluate("()=>getComputedStyle(document.documentElement).backgroundColor")=='rgb(237, 232, 238)'
+  assert page.locator('[data-family-empty]').evaluate("(el)=>getComputedStyle(el).backgroundColor")==strip
+  page.set_viewport_size({'width':1440,'height':1000})
+  passed('Desktop gutters contrast with the empty diary strip; mobile colors are unchanged')
   create(page,'Тестовый взрослый','1990-01-01');patient_id=snapshot(page)['activePatient']
   f=page.locator('#day-form');f.locator('[name=q_wheals]').select_option('1');f.locator('[name=q_itch]').select_option('2');f.locator('[name=swelling][value=no]').check();f.locator('[name=comment]').fill('<img src=x onerror=alert(1)> тестовая запись');f.get_by_role('button',name='Сохранить запись',exact=True).click();page.wait_for_timeout(100);page.reload();page.locator('[name=q_wheals]').wait_for();assert page.locator('[name=q_wheals]').input_value()=='1';assert len(snapshot(page)['days'])==1;assert page.locator('[data-family-empty]').is_hidden();passed('IndexedDB persists profile and day after reload; no seeded patients')
   # Save a partial edited day: absent itch must be null.

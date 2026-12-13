@@ -5,3 +5,8 @@
 .answer-hint{display:block;margin-top:6px;font-weight:400}nav svg{display:block;margin:0 auto}.brand .share-app:focus-visible{outline-offset:4px}
 /* Keep the dialog title and return action inside a narrow phone viewport. */
 @media(max-width:380px){.dialoghead button{padding-left:10px;padding-right:10px}}
+
+@media screen and (min-width: 840px) {
+  :root { --outer: #dfd7e2; }
+  .app { box-shadow: 0 0 36px #392e3b1c; }
+}

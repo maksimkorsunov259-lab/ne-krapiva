@@ -1,5 +1,6 @@
 {
   "passed": [
+    "Desktop gutters contrast with the empty diary strip; mobile colors are unchanged",
     "IndexedDB persists profile and day after reload; no seeded patients",
     "Partial daily record stays incomplete, not zero",
     "Draft survives emergency overlay, navigation and reload",
