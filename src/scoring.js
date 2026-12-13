@@ -65,24 +65,26 @@
     const [source, days, maximum] = config;
     const endMs = new Date(endDate + 'T00:00:00Z').getTime();
     const dates = Array.from({length: days}, (_, i) => new Date(endMs - (days - i - 1) * 86400000).toISOString().slice(0, 10));
+    const window = {startDate: dates[0], endDate, expectedDays: days, maximum};
+    const problem = (status, details) => ({...fail(status, details), ...window});
     const relevant = [];
     for (const entry of entries) {
-      if (!entry || !validDate(entry.date)) return fail('invalid', 'Некорректная дата записи.');
+      if (!entry || !validDate(entry.date)) return problem('invalid', 'Некорректная дата записи.');
       if (!dates.includes(entry.date)) continue;
-      if (entry.patientId !== patientId) return fail('conflict', 'В периоде смешаны пациенты.');
-      if (entry.instrumentId !== source) return fail('conflict', 'В периоде смешаны инструменты.');
+      if (entry.patientId !== patientId) return problem('conflict', 'В периоде смешаны пациенты.');
+      if (entry.instrumentId !== source) return problem('conflict', 'В периоде смешаны инструменты.');
       relevant.push(entry);
     }
-    if (new Set(relevant.map(e => e.date)).size !== relevant.length) return fail('conflict', 'Есть несколько записей за одни сутки.');
+    if (new Set(relevant.map(e => e.date)).size !== relevant.length) return problem('conflict', 'Есть несколько записей за одни сутки.');
     for (const key of ['instrumentVersion', 'respondentRole', 'timezone']) {
-      if (relevant.some(e => typeof e[key] !== 'string' || !e[key])) return fail('invalid', 'Не заполнены сведения о версии или способе заполнения.');
-      if (new Set(relevant.map(e => e[key])).size > 1) return fail('conflict', 'Изменилась версия, способ заполнения или часовой пояс; период требует проверки.');
+      if (relevant.some(e => typeof e[key] !== 'string' || !e[key])) return problem('invalid', 'Не заполнены сведения о версии или способе заполнения.');
+      if (new Set(relevant.map(e => e[key])).size > 1) return problem('conflict', 'Изменилась версия, способ заполнения или часовой пояс; период требует проверки.');
     }
     const results = relevant.map(e => score(source, e.answers));
-    if (results.some(r => ['invalid', 'conflict'].includes(r.status))) return fail('invalid', 'Есть некорректная суточная запись.');
+    if (results.some(r => ['invalid', 'conflict'].includes(r.status))) return problem('invalid', 'Есть некорректная суточная запись.');
     const complete = results.filter(r => r.status === 'complete');
-    if (complete.length !== days) return {...fail('incomplete', `Полностью заполнено ${complete.length} из ${days} суток.`), completedDays: complete.length, expectedDays: days};
-    return {status: 'complete', score: complete.reduce((sum, r) => sum + r.score, 0), maximum, completedDays: days, startDate: dates[0], endDate};
+    if (complete.length !== days) return {...problem('incomplete', `Полностью заполнено ${complete.length} из ${days} суток.`), completedDays: complete.length, expectedDays: days};
+    return {status: 'complete', score: complete.reduce((sum, r) => sum + r.score, 0), maximum, completedDays: days, expectedDays: days, startDate: dates[0], endDate};
   }
   const api = {score, aggregate, ageOn};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
