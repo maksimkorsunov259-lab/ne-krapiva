@@ -68,6 +68,7 @@ function conditional(root=document){for(const select of root.querySelectorAll('s
  }
 }
 function askDelete(table,id){const r=getRow(table,id);show('Удалить запись?',`<p>${esc(table==='photos'?'Фотография':V.tableNames[table]||'Запись')}, ${human(r.date)}</p><p>После удаления запись не попадёт в отчёт и расчёты. Восстановить её можно только из ранее сохранённой резервной копии.</p>${btn('Удалить запись','confirm-delete',`data-table="${table}" data-id="${id}"`,'danger')}`);}
+function showPatients(){show('Пациенты',(state.patients.length?state.patients.map(x=>card(`<h3>${esc(x.name)}</h3><p>${x.dob?human(x.dob):'Дата рождения не указана'}</p><div class="row">${btn('Выбрать','switch',`data-id="${x.id}"`)}${btn('Изменить профиль','profile',`data-id="${x.id}"`,'outline')}${btn('Удалить профиль','delete-patient',`data-id="${x.id}" data-origin="patients"`,'outline danger')}</div>`)).join(''):'<p>Пока нет пациентов.</p>')+btn('Добавить пациента','profile','','full'));}
 async function actions(action,el){const id=el.dataset.id;
 switch(action){
 case 'route':await go(el.dataset.route);break;
@@ -76,7 +77,7 @@ case 'close':await close();break;
 case 'about':show('О приложении',V.about());break;
 case 'emergency':{const plan=p()?M.own(state,'emergency',p().id)[0]:null;show('Срочная помощь',emergencyCopy+card(`<h3>Индивидуальный план врача</h3>${plan?`<p class="muted">${human(plan.date)}</p><p class="preserve">${esc(plan.text)}</p>${plan.photoId?`<img class="photo-large" data-photo="${plan.photoId}" alt="Фото индивидуального плана">`:''}`:'<p>План пока не добавлен. Его отсутствие не должно задерживать обращение за помощью.</p>'}`));break;}
 case 'current-profile':await actions('profile',{dataset:{id:p()?.id}});break;
-case 'patients':show('Пациенты',state.patients.map(x=>card(`<h3>${esc(x.name)}</h3><p>${x.dob?human(x.dob):'Дата рождения не указана'}</p><div class="row">${btn('Выбрать','switch',`data-id="${x.id}"`)}${btn('Изменить профиль','profile',`data-id="${x.id}"`,'outline')}</div>`)).join('')+btn('Добавить пациента','profile','','full'));break;
+case 'patients':showPatients();break;
 case 'switch':await switchPatient(id);break;
 case 'profile':{await saveDrafts();const patient=id?M.patient(state,id):null;show(patient?'Изменить профиль':'Новый пациент',V.profile(patient||{}),{id:patient?.id,expected:patient?.updatedAt});break;}
 case 'plans':await go('plans');break;
@@ -95,8 +96,24 @@ case 'instrument':show('Об инструменте',V.instrument(id));break;
 case 'assessment':{const r=getRow('assessments',id);show('Сохранённая оценка',card(`<h3>${esc(V.tool(r.instrumentId)?.name||r.instrumentId)}, ${r.result.score}</h3><p>${human(r.date)}, ${esc(roleLabel(r.respondentRole))}</p><p>${esc(r.period)}; возраст ${r.ageAtAssessment} лет</p><p>${esc(r.interpretation?.text||'')}</p><p class="preserve">${esc(V.answerText(r))}</p><p class="caption">${esc(r.instrumentVersion)}, ${esc(r.language)}</p>${btn('Удалить ошибочную оценку','delete',`data-table="assessments" data-id="${r.id}"`,'outline danger')}`));break;}
 case 'range':{to=M.today();const dates=['days','intakes','edema','factors','assessments','photos'].flatMap(k=>M.own(state,k,p().id).map(x=>x.date)).sort();from=el.dataset.days==='all'?(dates[0]||to):M.shift(to,1-Number(el.dataset.days));await go(route);break;}
 case 'storage-status':{const estimate=await navigator.storage?.estimate?.();const kept=await navigator.storage?.persist?.();$('#storage-info').textContent=(estimate?`Используется примерно ${Math.round(estimate.usage/1048576*10)/10} МБ. `:'')+(kept?'Браузер предоставил устойчивое хранение. Резервная копия всё равно нужна.':'Устойчивое хранение не гарантировано. Регулярно сохраняйте резервную копию.');break;}
-case 'delete-patient':{const target=M.patient(state,$('[name="deletePatient"]').value);show('Удалить дневник пациента?',`<p>Будут удалены профиль <strong>${esc(target.name)}</strong>, его записи, назначения, фотографии и черновики на этом устройстве.</p><p>Другие пациенты сохранятся.</p>${btn('Удалить дневник пациента','confirm-patient-delete',`data-id="${target.id}"`,'danger')}`);break;}
-case 'confirm-patient-delete':{const removed=M.own(state,'photos',id).map(x=>x.id);await commit(s=>({remove:M.erasePatient(s,id)}));for(const key of removed)if(urls.has(key)){URL.revokeObjectURL(urls.get(key));urls.delete(key);}await close();render();toast('Дневник пациента удалён');break;}
+case 'delete-patient':{
+ const target=M.patient(state,id||$('[name="deletePatient"]')?.value);
+ if(!target)throw Error('Выберите профиль для удаления.');
+ const origin=el.dataset.origin==='patients'?'patients':'settings';
+ show('Удалить профиль?',`<p>Будут удалены профиль <strong>${esc(target.name)}</strong>, его записи, назначения, фотографии и черновики на этом устройстве.</p><p>Другие пациенты сохранятся.</p><div class="row">${btn('Отмена','close','','outline')}${btn('Удалить профиль','confirm-patient-delete',`data-id="${target.id}" data-origin="${origin}"`,'danger')}</div>`);
+ break;
+}
+case 'confirm-patient-delete':{
+ if(!M.patient(state,id))throw Error('Профиль не найден.');
+ const wasActive=state.activePatient===id,fromList=el.dataset.origin==='patients';
+ await saveDrafts();
+ let removed=[];
+ await commit(s=>{removed=M.erasePatient(s,id);return {remove:removed};});
+ for(const key of removed)if(urls.has(key)){URL.revokeObjectURL(urls.get(key));urls.delete(key);}
+ dialog.close();body.replaceChildren();modalStack=[];modalMeta={};dirty=false;
+ if(wasActive){day=M.today();if(route==='questionnaire')route='control';}
+ render();if(fromList)showPatients();toast('Дневник пациента удалён');break;
+}
 case 'backup':await prepareBackup();break;
 case 'download-backup':download(pendingImport.blob,'НеКрапива-'+M.today()+'.json');toast('Файл передан браузеру для сохранения');break;
 case 'confirm-import':await importBackup(el.dataset.mode==='replace');break;

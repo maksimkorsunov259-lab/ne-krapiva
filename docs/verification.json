@@ -14,7 +14,7 @@
     "JSON round-trip includes photos and remaps all patient identities",
     "Corrupt cross-patient backup rejected atomically",
     "Multiple patients stay isolated; toddler gets descriptive diary",
-    "Patient deletion is explicit and isolates other diaries",
+    "Profile-list deletion confirms by name, cancel preserves records, and other profiles stay unchanged",
     "Concurrent writes detected without overwriting or losing typed text",
     "Write failure preserves existing data and unsaved form; no false success",
     "Installed shell and emergency plan work offline with persisted data",

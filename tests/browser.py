@@ -92,8 +92,21 @@ try:
   before=s['revision'];b['state']['days'][0]['context']['patientId']='missing';bad=work/'bad.json';bad.write_text(json.dumps(b));page.locator('[name=importFile]').set_input_files(str(bad));page.wait_for_timeout(150);assert snapshot(page)['revision']==before;passed('Corrupt cross-patient backup rejected atomically')
   # Child profile auto excludes all formal scales in 0–3 and shows own empty day.
   act(page,'patients');create(page,'Малыш','2025-01-01',False);child_id=snapshot(page)['activePatient'];assert page.locator('[name=q_wheals]').count()==0;assert page.locator('textarea[name=description]').input_value()=='';nav(page,'control');assert 'Пока — описательный дневник' in page.locator('main').inner_text();assert page.locator('[data-action=questionnaire]').count()==0;passed('Multiple patients stay isolated; toddler gets descriptive diary')
-  # Delete patient removes their own records and photos only.
-  nav(page,'guide');page.locator('[data-route=data]').click();page.locator('[name=deletePatient]').select_option(new_id);act(page,'delete-patient');act(page,'confirm-patient-delete');page.wait_for_timeout(100);s=snapshot(page);assert len(s['patients'])==2;assert all(x['patientId']!=new_id for x in s['days']);assert len(s['photos'])==1;passed('Patient deletion is explicit and isolates other diaries')
+  # Delete a patient directly from the list, explicitly confirm, preserve the active profile.
+  act(page,'patients'); row=page.locator('#overlay .card').filter(has=page.get_by_role('heading',name='Тестовый взрослый',exact=True)).last
+  button=row.get_by_role('button',name='Удалить профиль',exact=True)
+  assert row.get_by_role('button',name='Выбрать',exact=True).is_visible()
+  assert row.get_by_role('button',name='Изменить профиль',exact=True).is_visible()
+  assert button.get_attribute('data-id')==new_id
+  button.click();assert page.locator('#dialog-body strong').inner_text()=='Тестовый взрослый'
+  page.locator('#dialog-body').get_by_role('button',name='Отмена',exact=True).click()
+  assert len(snapshot(page)['patients'])==3 and button.is_visible()
+  button.click();page.locator('#dialog-body').get_by_role('button',name='Удалить профиль',exact=True).click()
+  page.wait_for_function("document.querySelector('#dialog-title')?.textContent==='Пациенты'")
+  s=snapshot(page);assert len(s['patients'])==2;assert s['activePatient']==child_id
+  assert all(x['patientId']!=new_id for x in s['days']);assert len(s['photos'])==1
+  assert page.locator('#overlay [data-action=delete-patient]').count()==2
+  modalclose(page);passed('Profile-list deletion confirms by name, cancel preserves records, and other profiles stay unchanged')
   page.locator('#patient-select').select_option(patient_id);nav(page,'today');page.locator('[name=comment]').fill('Конфликтный черновик');page.wait_for_timeout(750)
   # Simulate an independent writer without BroadcastChannel to exercise revision guard.
   page.evaluate("async()=>{const d=await import('./src/storage.js');const s=await d.read();s.patients[0].notes='Из другой вкладки';await d.write(s,s.revision)}")
