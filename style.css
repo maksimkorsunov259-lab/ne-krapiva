@@ -19,10 +19,10 @@
   #overlay.family-patients-dialog .family-patients-card { margin: 0; padding: 18px; }
   #overlay.family-patients-dialog .family-patients-card h3 { font-size: 18px; }
   #overlay.family-patients-dialog .family-patients-head { align-items: center; }
-  #overlay.family-patients-dialog #dialog-body { padding: 20px; }
+  #overlay.family-patients-dialog #dialog-body { padding: 0; }
   #overlay.family-patients-dialog .family-patients-actions button { margin: 0; }
 }
 @media screen and (max-width:600px) {
   .app #main { padding-inline: 14px; }
-  #overlay.family-patients-dialog #dialog-body { padding: 12px; }
+  #overlay.family-patients-dialog .family-patients-card { padding: 13px; }
 }

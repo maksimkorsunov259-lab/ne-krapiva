@@ -1,6 +1,6 @@
 /* Shared sizes and type for equivalent controls in the five diaries. */
 @media screen {
-  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  html { -webkit-text-size-adjust: auto; text-size-adjust: auto; }
   body .app, body #pf-demo, body #em-demo, body .layout .device, body dialog {
     font-family: system-ui, sans-serif;
     line-height: 1.5;
@@ -98,4 +98,76 @@
     padding: 0 14px 10px;
     gap: 10px;
   }
+}
+
+/* Keep the active patient, list button and navigation in reach while reading. */
+@media screen {
+  .family-header-space { height: 0; overflow-anchor: none; }
+  .family-compact .family-profile-row { display: none; }
+  body :is(#pf-demo, #em-demo, .layout, .app) :is(.family-topbar, .sticky).family-compact .family-patient-row {
+    padding-block: 6px !important;
+  }
+  body :is(#pf-demo, #em-demo, .layout, .app) .family-compact .family-patient-row > label {
+    font-size: 0;
+    line-height: 0;
+  }
+  body :is(#pf-demo, #em-demo, .layout, .app) .family-compact .family-patient-row select { margin-top: 0; }
+  body .family-compact .family-nav { padding-block: 3px !important; }
+  body .family-compact .family-nav > button {
+    min-height: 57px !important;
+    padding-block: 3px !important;
+    gap: 2px !important;
+  }
+  body .family-compact .family-nav > button svg { width: 20px !important; height: 20px !important; }
+}
+@media print { .family-header-space { display: none; } }
+
+/* At large text sizes, give the app name, help actions and tabs room to wrap. */
+@media screen {
+  body .family-header .family-help-actions { flex-wrap: wrap; max-width: 100%; }
+  body .family-header .family-help-button { min-width: 0; max-width: 100% !important; overflow-wrap: anywhere; }
+  body .family-header .family-brand-copy, body main, body dialog { overflow-wrap: anywhere; }
+  /* A tall update notice can scroll out of view on a short screen. */
+  body.family-large-text :is(.family-topbar, .sticky) { top: min(0px, 60dvh - var(--family-bar-height, 0px)); }
+  body.family-large-text .family-header .family-brand-row {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px !important;
+  }
+  body.family-large-text .family-header .family-brand { display: contents !important; }
+  body.family-large-text .family-brand-logo { grid-area: 1 / 1; align-self: center; }
+  body.family-large-text .family-qr { grid-area: 1 / 2; }
+  body.family-large-text .family-brand-copy { grid-area: 2 / 1 / 3 / -1; }
+  body.family-stack-patient .family-header .family-title { font-size: 22px !important; }
+  body.family-large-text .family-header .family-header-actions { grid-template-columns: minmax(0, 1fr) !important; }
+  body.family-large-text .family-header .family-help-actions { width: 100%; }
+  body.family-large-text .family-header .family-help-button { flex: 1 1 auto; }
+  body.family-large-text .family-nav {
+    display: flex !important;
+    flex-wrap: wrap;
+    padding-block: 4px !important;
+  }
+  body.family-large-text .family-nav > button {
+    flex: 1 0 29%;
+    min-width: min-content !important;
+    min-height: 44px !important;
+    padding: 4px !important;
+    overflow-wrap: normal !important;
+  }
+  body.family-large-text #pf-demo .family-nav > button { flex-basis: 44%; }
+  body.family-large-text .family-compact .family-nav > button svg { display: none !important; }
+  body.family-stack-patient :is(#pf-demo, #em-demo, .layout, .app) :is(.family-topbar, .sticky) .family-patient-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  body.family-stack-patient :is(#pf-demo, #em-demo, .layout, .app) .family-patient-row > label { flex: none; }
+  body.family-stack-patient :is(#pf-demo, #em-demo, .layout, .app) .family-patient-row select { padding-inline: 5px; }
+  body.family-stack-patient .family-profile-link { white-space: normal; }
+  body.family-large-text main :is(input, select, textarea, button) { min-width: 0; max-width: 100%; }
+  body.family-large-text .family-calendar-head { flex-wrap: wrap; gap: 0 10px; }
+  body.family-large-text .family-calendar-head button { margin-left: auto; }
+  body.family-large-text #pf-demo .pf-range { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  body.family-large-text .family-patients-head { gap: 4px; }
+  body.family-large-text .family-patients-head button { padding-block: 5px; }
 }
