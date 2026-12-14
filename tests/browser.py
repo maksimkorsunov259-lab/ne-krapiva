@@ -30,6 +30,9 @@ try:
   expect(row.locator('select')).to_be_disabled()
   expect(row.locator('button')).to_have_text('Пациенты')
   expect(page.locator('.sticky')).not_to_contain_text('Дневник на вашем устройстве')
+  expect(page.locator('.family-tagline')).to_have_text('Крапивница и отеки под контролем')
+  expect(page.locator('#navigation button')).to_have_text(['Дневник','Контроль','Факторы','Памятка'])
+  expect(page.locator('#navigation [aria-current=page]')).to_have_text('Дневник')
   # Full empty state, profile and a real day.
   assert page.locator('[data-family-empty]').is_visible()
   background=page.evaluate("()=>getComputedStyle(document.documentElement).backgroundColor")
@@ -44,6 +47,9 @@ try:
   expect(page.locator('dialog.family-patients-dialog')).to_be_visible()
   expect(page.locator('#overlay').get_by_role('button',name='Добавить пациента')).to_be_enabled()
   create(page,'Тестовый взрослый','1990-01-01');patient_id=snapshot(page)['activePatient']
+  expect(row.locator('select option:checked')).to_have_text('Тестовый взрослый, 1 января 1990 г.')
+  expect(page.locator('[data-route=today]')).to_have_count(0)
+  expect(page.locator('#day-form [data-action=intake]')).to_have_count(1)
   f=page.locator('#day-form');f.locator('[name=q_wheals]').select_option('1');f.locator('[name=q_itch]').select_option('2');f.locator('[name=swelling][value=no]').check();f.locator('[name=comment]').fill('<img src=x onerror=alert(1)> тестовая запись');f.get_by_role('button',name='Сохранить запись',exact=True).click();page.wait_for_timeout(100);page.reload();page.locator('[name=q_wheals]').wait_for();assert page.locator('[name=q_wheals]').input_value()=='1';assert len(snapshot(page)['days'])==1;assert page.locator('[data-family-empty]').is_hidden();passed('IndexedDB persists profile and day after reload; no seeded patients')
   cells=page.locator('.family-calendar [data-day]')
   assert cells.count()==7 and cells.last.get_attribute('data-status')=='recorded'
@@ -57,16 +63,16 @@ try:
   # Save a partial edited day: absent itch must be null.
   page.locator('[name=q_itch]').select_option('');page.get_by_role('button',name='Сохранить изменения',exact=True).click();page.wait_for_timeout(100);s=snapshot(page);assert s['days'][0]['uasRecord']['result']['score'] is None;passed('Partial daily record stays incomplete, not zero')
   # Draft survives emergency overlay and switching sections, then reload.
-  page.locator('[name=comment]').fill('Черновик, который нельзя потерять');act(page,'emergency');assert page.locator('#overlay a[href="tel:112"]').count()==1;modalclose(page);assert page.locator('[name=comment]').input_value()=='Черновик, который нельзя потерять';nav(page,'guide');page.reload();nav(page,'today');assert page.locator('[name=comment]').input_value()=='Черновик, который нельзя потерять';passed('Draft survives emergency overlay, navigation and reload')
+  page.locator('[name=comment]').fill('Черновик, который нельзя потерять');act(page,'emergency');assert page.locator('#overlay a[href="tel:112"]').count()==1;modalclose(page);assert page.locator('[name=comment]').input_value()=='Черновик, который нельзя потерять';nav(page,'guide');page.reload();nav(page,'diary');assert page.locator('[name=comment]').input_value()=='Черновик, который нельзя потерять';passed('Draft survives emergency overlay, navigation and reload')
   # Submitting another form must not discard this draft.
   act(page,'intake');f=page.locator('#intake-form');f.locator('[name=drug]').fill('Тестовый препарат');f.locator('[name=status]').select_option('taken');f.locator('[name=amount]').fill('1');f.locator('[name=unit]').fill('таблетка');f.get_by_role('button',name='Сохранить приём').click();page.wait_for_timeout(100);assert page.locator('[name=comment]').input_value()=='Черновик, который нельзя потерять';page.locator('[name=q_itch]').select_option('2');page.get_by_role('button',name='Сохранить изменения',exact=True).click();page.wait_for_timeout(100);passed('Parallel modal save preserves the daily draft')
   # Prescriptions are versioned, actual intake linked to immutable version.
-  nav(page,'guide');page.get_by_role('button',name='Индивидуальный план врача',exact=True).click();page.get_by_role('button',name='Добавить назначение',exact=True).click();f=page.locator('#plan-form');f.locator('[name=drug]').fill('Назначение A');f.locator('[name=dose]').fill('Тестовая доза A');f.get_by_role('button',name='Сохранить назначение').click();page.wait_for_timeout(100);plan_id=snapshot(page)['plans'][0]['id'];nav(page,'today');act(page,'intake');f=page.locator('#intake-form');f.locator('[name=planId]').select_option(plan_id);assert f.locator('[name=amount]').input_value()=='';f.locator('[name=drug]').fill('Назначение A');f.locator('[name=status]').select_option('taken');f.locator('[name=amount]').fill('2');f.get_by_role('button',name='Сохранить приём').click();page.wait_for_timeout(100)
+  nav(page,'guide');page.get_by_role('button',name='Индивидуальный план врача',exact=True).click();page.get_by_role('button',name='Добавить назначение',exact=True).click();f=page.locator('#plan-form');f.locator('[name=drug]').fill('Назначение A');f.locator('[name=dose]').fill('Тестовая доза A');f.get_by_role('button',name='Сохранить назначение').click();page.wait_for_timeout(100);plan_id=snapshot(page)['plans'][0]['id'];nav(page,'diary');act(page,'intake');f=page.locator('#intake-form');f.locator('[name=planId]').select_option(plan_id);assert f.locator('[name=amount]').input_value()=='';f.locator('[name=drug]').fill('Назначение A');f.locator('[name=status]').select_option('taken');f.locator('[name=amount]').fill('2');f.get_by_role('button',name='Сохранить приём').click();page.wait_for_timeout(100)
   nav(page,'guide');page.get_by_role('button',name='Индивидуальный план врача',exact=True).click();page.get_by_role('button',name='Изменить назначение',exact=True).click();f=page.locator('#plan-form');f.locator('[name=dose]').fill('Тестовая доза B');f.get_by_role('button',name='Сохранить назначение').click();page.wait_for_timeout(100);s=snapshot(page);assert len(s['plans'])==2;assert s['intakes'][1]['planSnapshot']['dose']=='Тестовая доза A';passed('Plan versions and actual dose remain separate')
   assert page.get_by_role('heading',name='Действуют сейчас').locator('..').get_by_text('Тестовая доза B',exact=False).count()==1
   assert page.get_by_role('heading',name='Архив').locator('..').get_by_text('Тестовая доза A',exact=False).count()==1
   latest=next(x for x in s['plans'] if x['id']!=plan_id)
-  nav(page,'today');act(page,'intake');f=page.locator('#intake-form');assert f.locator('[name=status]').input_value()==''
+  nav(page,'diary');act(page,'intake');f=page.locator('#intake-form');assert f.locator('[name=status]').input_value()==''
   assert f.locator('[name=planId] option').evaluate_all('(opts)=>opts.map(o=>o.value)')==['',latest['id']]
   f.locator('[name=drug]').fill('Тестовое фактическое средство');f.get_by_role('button',name='Сохранить приём').click();f.locator('.form-error').wait_for()
   f.locator('[name=amount]').fill('2');f.locator('[name=status]').select_option('skipped');assert f.locator('[name=amount]').is_disabled()
@@ -77,7 +83,7 @@ try:
   for name in ['symptoms','life','treatment','control']:f.locator(f'[name=q_{name}]').select_option('4')
   f.get_by_role('button',name='Сохранить результат').click();page.wait_for_timeout(100);assert snapshot(page)['assessments'][0]['result']['score']==16
   page.locator('[data-action=questionnaire][data-id=aas7]').click();f=page.locator('#assessment-form');f.locator('[name=q_presence]').select_option('no');f.get_by_role('button',name='Сохранить результат').click();page.wait_for_timeout(100);assert snapshot(page)['assessments'][1]['result']['score']==0;passed('UCT and daily AAS save correct results; incomplete UCT rejected')
-  nav(page,'today'); f=page.locator('#day-form'); f.locator('[name=swelling][value=yes]').check()
+  nav(page,'diary'); f=page.locator('#day-form'); f.locator('[name=swelling][value=yes]').check()
   notice=f.locator('[data-edema-review]'); assert notice.is_visible()
   f.locator('[name=respondent]').select_option('');f.get_by_role('button',name='Сохранить изменения',exact=True).click()
   page.wait_for_timeout(100);assert snapshot(page)['days'][0]['uasRecord'] is None
@@ -89,7 +95,7 @@ try:
   d.locator('[name=from]').fill((end-datetime.timedelta(days=2)).isoformat());d.get_by_role('button',name='Показать').click()
   page.wait_for_function("document.querySelector('#report-content')?.innerText.includes('Окно индекса начинается раньше выбранного периода отчёта')")
   assert rep.get_by_text('Полностью заполнено 0 из 7 суток.',exact=False).count()>=1
-  nav(page,'today');f=page.locator('#day-form');f.locator('[name=respondent]').select_option('self');f.locator('[name=swelling][value=no]').check()
+  nav(page,'diary');f=page.locator('#day-form');f.locator('[name=respondent]').select_option('self');f.locator('[name=swelling][value=no]').check()
   assert f.locator('[data-edema-review]').is_hidden()
   f.get_by_role('button',name='Сохранить изменения',exact=True).click();page.wait_for_timeout(100)
   passed('Both edema answers are preserved and flagged; no respondent still shows symptoms; short report labels actual windows')
@@ -124,7 +130,7 @@ try:
   assert all(x['patientId']!=new_id for x in s['days']);assert len(s['photos'])==1
   assert page.locator('#overlay [data-action=delete-patient]').count()==2
   modalclose(page);passed('Profile-list deletion confirms by name, cancel preserves records, and other profiles stay unchanged')
-  page.locator('#patient-select').select_option(patient_id);nav(page,'today');page.locator('[name=comment]').fill('Конфликтный черновик');page.wait_for_timeout(750)
+  page.locator('#patient-select').select_option(patient_id);nav(page,'diary');page.locator('[name=comment]').fill('Конфликтный черновик');page.wait_for_timeout(750)
   # Simulate an independent writer without BroadcastChannel to exercise revision guard.
   page.evaluate("async()=>{const d=await import('./src/storage.js');const s=await d.read();s.patients[0].notes='Из другой вкладки';await d.write(s,s.revision)}")
   page.get_by_role('button',name='Сохранить изменения',exact=True).click();page.wait_for_timeout(100);assert page.locator('#day-form .form-error').is_visible();assert page.locator('[name=comment]').input_value()=='Конфликтный черновик';assert snapshot(page)['patients'][0]['notes']=='Из другой вкладки';act(page,'reload-state');page.get_by_role('button',name='Сохранить изменения',exact=True).click();page.wait_for_timeout(150);assert snapshot(page)['days'][0]['comment']=='Конфликтный черновик';passed('Concurrent writes detected without overwriting or losing typed text')
@@ -133,7 +139,7 @@ try:
   # Offline cache holds UI and emergency; patient state still local.
   ctx.set_offline(True);page.reload();page.locator('[name=q_wheals]').wait_for();act(page,'emergency');assert page.locator('#overlay a[href="tel:103"]').count()==1;modalclose(page);assert len(snapshot(page)['patients'])==2;ctx.set_offline(False);passed('Installed shell and emergency plan work offline with persisted data')
   # Layout checks on phone and desktop; no horizontal scroll.
-  page.set_viewport_size({'width':390,'height':844});nav(page,'today');page.screenshot(path=str(ROOT/'docs/today-mobile.png'),full_page=True);assert page.evaluate('document.documentElement.scrollWidth<=innerWidth');page.evaluate('window.scrollTo(0,700)');assert page.locator('#patient-select').bounding_box()['y']>=0
+  page.set_viewport_size({'width':390,'height':844});nav(page,'diary');page.screenshot(path=str(ROOT/'docs/today-mobile.png'),full_page=True);assert page.evaluate('document.documentElement.scrollWidth<=innerWidth');page.evaluate('window.scrollTo(0,700)');assert page.locator('#patient-select').bounding_box()['y']>=0
   page.set_viewport_size({'width':1440,'height':1000});page.screenshot(path=str(ROOT/'docs/today-desktop.png'),full_page=True);assert page.evaluate('document.documentElement.scrollWidth<=innerWidth');passed('Mobile and desktop fit; patient picker stays fixed during scrolling')
   # Properly isolated manifest identity; update leaves state and unrelated caches intact.
   manifest=page.evaluate("async()=>await(await fetch('./manifest.webmanifest')).json()");assert manifest['id']=='./' and manifest['scope']=='./';page.evaluate("caches.open('em-moloko:test')")

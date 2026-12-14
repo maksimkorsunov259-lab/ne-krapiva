@@ -3,6 +3,13 @@ window.FamilyCalendar = (() => {
   const weekday = new Intl.DateTimeFormat('ru-RU', {weekday: 'short', timeZone: 'UTC'});
   const fullDate = new Intl.DateTimeFormat('ru-RU', {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'});
   const shortDate = new Intl.DateTimeFormat('ru-RU', {day: 'numeric', month: 'long', timeZone: 'UTC'});
+  // Use a fixed year suffix across browsers, even when the locale omits it.
+  function birthDate(date) {
+    if (!date) return '';
+    const value = new Date(date + 'T12:00:00Z');
+    return shortDate.format(value) + ' ' + value.getUTCFullYear() + '\u00a0г.';
+  }
+
   function detailDate(date) {
     const value = new Date(date + 'T12:00:00Z');
     return (value.getUTCFullYear() === new Date().getFullYear() ? shortDate : fullDate).format(value);
@@ -24,5 +31,5 @@ window.FamilyCalendar = (() => {
       <p class="family-calendar-detail" aria-live="polite">${detailDate(selectedDate)}: ${description(selectedDate)}</p>`;
   }
 
-  return Object.freeze({dayButton, recordWeek, detailDate});
+  return Object.freeze({dayButton, recordWeek, detailDate, birthDate});
 })();

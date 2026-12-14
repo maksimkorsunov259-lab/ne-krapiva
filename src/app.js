@@ -4,12 +4,12 @@ import * as V from './views.js';
 import {esc,btn,field,area,select,check,roles,roleLabel,human,card,form,values,restore,author,emergencyCopy} from './ui.js';
 import {setupRuntime,installApp,checkUpdate,offlineStatus,version,appURL} from './runtime.js';
 const $=s=>document.querySelector(s),main=$('#main'),dialog=$('#overlay'),body=$('#dialog-body');
-let state=M.empty(),ready=false,route='today',day=M.today(),from=M.shift(M.today(),-27),to=M.today(),questionId='',mainMeta={},modalMeta={},modalStack=[],dirty=false,loading=false;
+let state=M.empty(),ready=false,route='diary',planOrigin='guide',day=M.today(),from=M.shift(M.today(),-27),to=M.today(),questionId='',mainMeta={},modalMeta={},modalStack=[],dirty=false,loading=false;
 let queue=Promise.resolve(),draftTimer,toastTimer,pendingImport=null;
 const urls=new Map(),channel='BroadcastChannel' in window?new BroadcastChannel(DB.DB_NAME):null;
 const p=()=>M.patient(state,state.activePatient);
-const navIcons={"today": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"16\" rx=\"3\"/><path d=\"M8 3v4m8-4v4M4 11h16m-11 5 2 2 4-4\"/>", "diary": "<path d=\"M4 4h6c2 0 2 2 2 2s0-2 2-2h6v16h-6c-2 0-2 1-2 1s0-1-2-1H4ZM12 6v15\"/>", "control": "<path d=\"M4 3v18h17M8 16v-5m5 5V7m5 9V3\"/>", "factors": "<circle cx=\"6\" cy=\"6\" r=\"3\"/><circle cx=\"18\" cy=\"6\" r=\"3\"/><circle cx=\"12\" cy=\"18\" r=\"3\"/><path d=\"m8 8 3 7m5-7-3 7M9 6h6\"/>", "guide": "<rect x=\"5\" y=\"3\" width=\"14\" height=\"18\" rx=\"3\"/><path d=\"M9 8h6m-6 4h6m-6 4h4\"/>"};
-const tabs=[['today','▣','Сегодня'],['diary','▤','Дневник'],['control','▥','Контроль'],['factors','◇','Факторы'],['guide','▧','Памятка']];
+const navIcons={"diary": "<path d=\"M4 4h6c2 0 2 2 2 2s0-2 2-2h6v16h-6c-2 0-2 1-2 1s0-1-2-1H4ZM12 6v15\"/>", "control": "<path d=\"M4 3v18h17M8 16v-5m5 5V7m5 9V3\"/>", "factors": "<circle cx=\"6\" cy=\"6\" r=\"3\"/><circle cx=\"18\" cy=\"6\" r=\"3\"/><circle cx=\"12\" cy=\"18\" r=\"3\"/><path d=\"m8 8 3 7m5-7-3 7M9 6h6\"/>", "guide": "<rect x=\"5\" y=\"3\" width=\"14\" height=\"18\" rx=\"3\"/><path d=\"M9 8h6m-6 4h6m-6 4h4\"/>"};
+const tabs=[['diary','▤','Дневник'],['control','▥','Контроль'],['factors','◇','Факторы'],['guide','▧','Памятка']];
 function toast(text){$('#toast').textContent=text;$('#toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').hidden=true,5500);}
 function failure(e,f=null){const message=e?.message||'Не удалось выполнить действие.';const target=f?.querySelector('.form-error');if(target){target.hidden=false;target.textContent=message;target.scrollIntoView({block:'nearest'});}else toast(message);if(e?.code==='CONFLICT'){$('#storage-error').hidden=false;$('#storage-error').innerHTML='Дневник изменён в другой вкладке. Ваш текст остаётся на экране. '+btn('Перечитать данные','reload-state','','outline');}}
 function commit(change){const task=queue.then(async()=>{if(!ready)throw Error('Хранилище недоступно. Запись не сохранена.');const next=M.clone(state);const changes=await change(next)||{};const saved=await DB.write(next,state.revision,changes);state=saved;channel?.postMessage({revision:saved.revision});return saved;});queue=task.catch(()=>{});return task;}
@@ -21,7 +21,14 @@ function syncIntake(f,draft=null){
  list.value=opts.some(x=>x[0]===selected)?selected:'';
  const skip=f.elements.status.value==='skipped';for(const key of ['amount','unit'])f.elements[key].disabled=skip;
 }
-function attachForms(root,meta){for(const f of root.querySelectorAll('form')){f._meta={...meta};if(f.id==='range-form')continue;const key=f.id+':'+(meta.id||meta.date||route)+(f.id==='assessment-form'?':'+questionId:'');f._key=key;const draft=p()?M.own(state,'drafts',p().id).find(x=>x.key===key):null;if(draft){restore(f,draft.values);f._dirty=true;dirty=true;if(f.elements.uasDraftVersion){
+function attachForms(root,meta){for(const f of root.querySelectorAll('form')){f._meta={...meta};if(f.id==='range-form')continue;const key=f.id+':'+(meta.id||meta.date||route)+(f.id==='assessment-form'?':'+questionId:'');const drafts=p()?M.own(state,'drafts',p().id):[];
+ let draft=drafts.find(x=>x.key===key);
+ // Before the merge, unsaved new events were keyed by the screen they came from.
+ if(!draft&&meta.date&&!meta.id&&['intake-form','edema-form','factor-form','photo-form'].includes(f.id)){
+  draft=drafts.find(x=>x.values.date===meta.date&&['today','diary','factors'].some(source=>x.key===f.id+':'+source));
+ }
+ f._key=draft?.key||key;
+ if(draft){restore(f,draft.values);f._dirty=true;dirty=true;if(f.elements.uasDraftVersion){
  const activeVersion=V.tool('uas7').languageVersion.version, previous=draft.values.q_itch;
  if(draft.values.uasDraftVersion!==activeVersion&&['2','3'].includes(previous)){
   f.elements.uasPreviousItch.value=previous;f.elements.q_itch.value='';
@@ -31,27 +38,38 @@ function attachForms(root,meta){for(const f of root.querySelectorAll('form')){f.
 function saveDrafts(){clearTimeout(draftTimer);const patientId=p()?.id;if(!patientId)return Promise.resolve();const forms=[...document.querySelectorAll('form')].filter(f=>f._dirty&&f._key&&!['profile-form','range-form'].includes(f.id));if(!forms.length)return Promise.resolve();const snapshots=forms.map(f=>({f,key:f._key,values:values(f)}));return commit(s=>{for(const snap of snapshots){const old=M.own(s,'drafts',patientId).find(x=>x.key===snap.key);M.put(s,'drafts',{id:old?.id||M.uid(),patientId,key:snap.key,values:snap.values});}}).then(()=>{for(const x of snapshots)if(JSON.stringify(values(x.f))===JSON.stringify(x.values))x.f._dirty=false;});}
 function clearDraft(s,f){if(f._key)s.drafts=s.drafts.filter(x=>!(x.patientId===state.activePatient&&x.key===f._key));}
 function hasDirty(){return dirty||!!document.querySelector('form[data-unsaved="true"]');}
-async function go(next){await saveDrafts();await queue;if(dialog.open){dialog.close();modalStack=[];}route=next;dirty=false;render();window.scrollTo({top:0,behavior:'instant'});}
-function header(){const patient=p();document.querySelector('[data-family-empty]').hidden=!ready||(patient&&['days','intakes','edema','factors','assessments','photos'].some(k=>M.own(state,k,patient.id).length>0));
- const options=state.patients.map(x=>`<option value="${esc(x.id)}" ${x.id===state.activePatient?'selected':''}>${esc(x.name)}${x.dob?', '+human(x.dob):''}</option>`).join('');
+async function go(next,selectedDate){await saveDrafts();await queue;if(selectedDate)day=selectedDate;if(dialog.open){dialog.close();modalStack=[];}route=next;dirty=false;render();window.scrollTo({top:0,behavior:'instant'});}
+function focusDiarySection(id){
+ const heading=document.getElementById(id);
+ if(!heading)return;
+ heading.focus({preventScroll:true});
+ heading.scrollIntoView({block:'center'});
+}
+async function openDay(date){
+ await go('diary',date);
+ focusDiarySection('daily-title');
+}
+function header(){const patient=p();
+ const activeTab=({report:'diary',plans:planOrigin,questionnaire:'control',data:'guide'})[route]||route;
+ document.querySelector('[data-family-empty]').hidden=!ready||(patient&&['days','intakes','edema','factors','assessments','photos'].some(k=>M.own(state,k,patient.id).length>0));
+ const options=state.patients.map(x=>`<option value="${esc(x.id)}" ${x.id===state.activePatient?'selected':''}>${esc(x.name)}${x.dob?', '+FamilyCalendar.birthDate(x.dob):''}</option>`).join('');
  $('#patientbar').innerHTML=`<div class="patientrow family-patient-row">
   <label for="patient-select">Пациент<select id="patient-select" aria-label="Выбрать пациента" ${options?'':'disabled'}>${options||'<option value="">Новый пациент</option>'}</select></label>
   ${btn('Пациенты','patients','','outline')}
  </div>`;
- $('#navigation').innerHTML=tabs.map(([id,icon,title])=>`<button data-action="route" data-route="${id}" ${route===id?'aria-current="page"':''}><span aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${navIcons[id]}</svg></span>${title}</button>`).join('');}
+ $('#navigation').innerHTML=tabs.map(([id,icon,title])=>`<button data-action="route" data-route="${id}" ${activeTab===id?'aria-current="page"':''}><span aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${navIcons[id]}</svg></span>${title}</button>`).join('');}
 function render(){header();mainMeta={};const patient=p();if(!ready){main.innerHTML=card('<h2>Не удалось открыть дневник</h2><p>Данные не сбрасываются. Проверьте доступность хранилища браузера и повторите открытие.</p>'+btn('Повторить','boot')+btn('Срочная помощь','emergency','','full danger'));return;}
-if(!patient&&!['guide','data'].includes(route)){main.innerHTML=card('<h2>НеКрапива</h2><p>Дневник контроля крапивницы и отёков для вас и вашего врача.</p><p>Начните с профиля. Все записи останутся на этом устройстве.</p>'+btn('Создать профиль пациента','profile','','full'));return;}
-if(route==='today'){main.innerHTML=V.daily(state,patient,day);const r=M.own(state,'days',patient.id).find(x=>x.date===day);mainMeta={id:r?.id,date:day,expected:r?.updatedAt};}
+if(!patient&&!['guide','data'].includes(route)){main.innerHTML=card('<h2>НеКрапива</h2><p>Начните с профиля. Все записи останутся на этом устройстве.</p>'+btn('Создать профиль пациента','profile','','full'));return;}
+if(route==='diary'){main.innerHTML=V.diary(state,patient,day,from,to);const r=M.own(state,'days',patient.id).find(x=>x.date===day);mainMeta={id:r?.id,date:day,expected:r?.updatedAt};}
 else if(route==='control')main.innerHTML=V.control(state,patient);
-else if(route==='diary')main.innerHTML=V.diary(state,patient,from,to);
 else if(route==='factors')main.innerHTML=V.factors(state,patient,from,to);
 else if(route==='guide')main.innerHTML=V.guide();
-else if(route==='plans')main.innerHTML=V.plans(state,patient);
+else if(route==='plans')main.innerHTML=V.plans(state,patient,planOrigin);
 else if(route==='data')main.innerHTML=V.data(state,patient,version);
 else if(route==='report')main.innerHTML=V.report(state,patient,from,to);
 else if(route==='questionnaire'){main.innerHTML=V.back('Контроль','control')+V.questionnaire(patient,questionId,day);mainMeta={date:day,questionId};}
 else main.innerHTML=V.guide();attachForms(main,mainMeta);loadImages(main);if(route==='data')offlineStatus().then(t=>{const el=$('#offline-status');if(el)el.textContent=t;});reminder();}
-function reminder(){if(route!=='today'||!p()?.reminders)return;const settings=p().reminders,notes=[];if(settings.daily&&!M.own(state,'days',p().id).some(x=>x.date===M.today())&&new Date().toTimeString().slice(0,5)>=(settings.time||'20:00'))notes.push('Сегодня ещё нет суточной записи.');if(settings.questionnaires){for(const item of NKAgePolicy.select(M.context(p())).selected.filter(x=>['uct','aect4w','aect3m'].includes(x.id))){const latest=M.own(state,'assessments',p().id).filter(x=>x.instrumentId===item.id).sort((a,b)=>b.date.localeCompare(a.date))[0];if(!latest||latest.date<=M.shift(M.today(),item.id==='aect3m'?-90:-28))notes.push('Можно заполнить '+item.tool.name+' за соответствующий период.');}}if(notes.length)main.insertAdjacentHTML('afterbegin',`<div class="notice">${notes.map(esc).join('<br>')}</div>`);}
+function reminder(){if(route!=='diary'||!p()?.reminders)return;const settings=p().reminders,notes=[];if(settings.daily&&!M.own(state,'days',p().id).some(x=>x.date===M.today())&&new Date().toTimeString().slice(0,5)>=(settings.time||'20:00'))notes.push('Сегодня ещё нет суточной записи.');if(settings.questionnaires){for(const item of NKAgePolicy.select(M.context(p())).selected.filter(x=>['uct','aect4w','aect3m'].includes(x.id))){const latest=M.own(state,'assessments',p().id).filter(x=>x.instrumentId===item.id).sort((a,b)=>b.date.localeCompare(a.date))[0];if(!latest||latest.date<=M.shift(M.today(),item.id==='aect3m'?-90:-28))notes.push('Можно заполнить '+item.tool.name+' за соответствующий период.');}}if(notes.length)main.insertAdjacentHTML('afterbegin',`<div class="notice">${notes.map(esc).join('<br>')}</div>`);}
 function stylePatientsDialog(){
  const patients=!!body.querySelector('.family-patients-list');
  dialog.classList.toggle('family-patients-dialog',patients);
@@ -85,7 +103,7 @@ function showPatients(){
  const cards=state.patients.map(patient=>{
   const active=patient.id===state.activePatient;
   const id=`data-id="${esc(patient.id)}"`;
-  const details=patient.dob?'Дата рождения: '+human(patient.dob):'Дата рождения не указана';
+  const details=patient.dob?'Дата рождения: '+FamilyCalendar.birthDate(patient.dob):'Дата рождения не указана';
   return `<article class="card family-patients-card">
    <h3>${esc(patient.name)}</h3><p class="family-patients-details">${details}</p>
    <div class="family-patients-actions">
@@ -99,6 +117,7 @@ function showPatients(){
   <div class="family-patients-footer">${btn('Добавить пациента','profile','','family-patients-primary')}</div>`);
 }
 async function actions(action,el){const id=el.dataset.id;
+const entryDate=route==='diary'?day:M.today();
 switch(action){
 case 'route':await go(el.dataset.route);break;
 case 'boot':await boot();break;
@@ -109,21 +128,22 @@ case 'current-profile':await actions('profile',{dataset:{id:p()?.id}});break;
 case 'patients':showPatients();break;
 case 'switch':await switchPatient(id);break;
 case 'profile':{await saveDrafts();const patient=id?M.patient(state,id):null;show(patient?'Изменить профиль':'Новый пациент',V.profile(patient||{}),{id:patient?.id,expected:patient?.updatedAt});break;}
-case 'plans':await go('plans');break;
+case 'plans':planOrigin=route==='diary'?'diary':'guide';await go('plans');break;
+case 'current-date':await openDay(M.today());break;
 case 'plan':patientRequired();show(id?'Изменить назначение':'Новое назначение',V.planForm(p(),id?getRow('plans',id):{}),{id});break;
-case 'intake':patientRequired();show('Приём препарата',V.intakeForm(state,p(),{}));break;
-case 'edema':patientRequired();show('Эпизод отёка',V.edemaForm());break;
-case 'factor':patientRequired();show('Наблюдение за обстоятельством',V.factorForm());break;
-case 'photo':patientRequired();show('Добавить фотографию',form('photo-form',`${field('Дата','date',M.today(),'date',`required max="${M.today()}"`)}${field('Фотография','image','','file','accept="image/png,image/jpeg,image/webp" required')}${field('Подпись','caption','','text','maxlength="300"')}<p class="hint">До 5 МБ. Фотография хранится только на устройстве.</p><button type="submit" class="full">Сохранить фотографию</button>`));break;
+case 'intake':patientRequired();show('Приём препарата',V.intakeForm(state,p(),{date:entryDate}),{date:entryDate});break;
+case 'edema':patientRequired();show('Эпизод отёка',V.edemaForm({date:entryDate}),{date:entryDate});break;
+case 'factor':patientRequired();show('Наблюдение за обстоятельством',V.factorForm({date:entryDate}),{date:entryDate});break;
+case 'photo':patientRequired();show('Добавить фотографию',form('photo-form',`${field('Дата','date',entryDate,'date',`required max="${M.today()}"`)}${field('Фотография','image','','file','accept="image/png,image/jpeg,image/webp" required')}${field('Подпись','caption','','text','maxlength="300"')}<p class="hint">До 5 МБ. Фотография хранится только на устройстве.</p><button type="submit" class="full">Сохранить фотографию</button>`),{date:entryDate});break;
 case 'emergency-edit':{patientRequired();const r=M.own(state,'emergency',p().id)[0];show('Экстренный план врача',form('emergency-form',`${field('Дата плана','date',r?.date||M.today(),'date','required')}${area('План врача','text',r?.text)}${field('Фото документа — необязательно','image','','file','accept="image/png,image/jpeg,image/webp"')}${r?.photoId?check('Удалить сохранённое фото','removePhoto'):''}<button type="submit" class="full">Сохранить план</button>`),{id:r?.id,expected:r?.updatedAt});break;}
-case 'edit':{const r=getRow(el.dataset.table,id);if(el.dataset.table==='days'){day=r.date;await go('today');}else{const renderers={intakes:()=>V.intakeForm(state,p(),r),edema:()=>V.edemaForm(r),factors:()=>V.factorForm(r)};show('Изменить запись',renderers[el.dataset.table](),{id:r.id,expected:r.updatedAt});}break;}
+case 'edit':{const r=getRow(el.dataset.table,id);if(el.dataset.table==='days'){await openDay(r.date);}else{const renderers={intakes:()=>V.intakeForm(state,p(),r),edema:()=>V.edemaForm(r),factors:()=>V.factorForm(r)};show('Изменить запись',renderers[el.dataset.table](),{id:r.id,expected:r.updatedAt});}break;}
 case 'delete':askDelete(el.dataset.table,id);break;
-case 'confirm-delete':{const table=el.dataset.table;const record=getRow(table,id);
+case 'confirm-delete':{await saveDrafts();const table=el.dataset.table;const record=getRow(table,id);
  await commit(s=>M.removeRecord(s,table,record.patientId,id));if(table==='photos'&&urls.has(id)){URL.revokeObjectURL(urls.get(id));urls.delete(id);}dialog.close();modalStack=[];body.replaceChildren();render();toast('Запись удалена');break;}
-case 'questionnaire':{patientRequired();await saveDrafts();if(id==='uas7'){day=M.today();await go('today');break;}questionId=id;day=M.today();await go('questionnaire');break;}
+case 'questionnaire':{patientRequired();await saveDrafts();if(id==='uas7'){await openDay(M.today());break;}questionId=id;day=M.today();await go('questionnaire');break;}
 case 'instrument':show('Об инструменте',V.instrument(id));break;
 case 'assessment':{const r=getRow('assessments',id);show('Сохранённая оценка',card(`<h3>${esc(V.tool(r.instrumentId)?.name||r.instrumentId)}, ${r.result.score}</h3><p>${human(r.date)}, ${esc(roleLabel(r.respondentRole))}</p><p>${esc(r.period)}; возраст ${r.ageAtAssessment} лет</p><p>${esc(r.interpretation?.text||'')}</p><p class="preserve">${esc(V.answerText(r))}</p><p class="caption">${esc(r.instrumentVersion)}, ${esc(r.language)}</p>${btn('Удалить ошибочную оценку','delete',`data-table="assessments" data-id="${r.id}"`,'outline danger')}`));break;}
-case 'range':{to=M.today();const dates=['days','intakes','edema','factors','assessments','photos'].flatMap(k=>M.own(state,k,p().id).map(x=>x.date)).sort();from=el.dataset.days==='all'?(dates[0]||to):M.shift(to,1-Number(el.dataset.days));await go(route);break;}
+case 'range':{to=M.today();const dates=['days','intakes','edema','factors','assessments','photos'].flatMap(k=>M.own(state,k,p().id).map(x=>x.date)).sort();from=el.dataset.days==='all'?(dates[0]||to):M.shift(to,1-Number(el.dataset.days));await go(route);if(route==='diary')focusDiarySection('history-title');break;}
 case 'storage-status':{const estimate=await navigator.storage?.estimate?.();const kept=await navigator.storage?.persist?.();$('#storage-info').textContent=(estimate?`Используется примерно ${Math.round(estimate.usage/1048576*10)/10} МБ. `:'')+(kept?'Браузер предоставил устойчивое хранение. Резервная копия всё равно нужна.':'Устойчивое хранение не гарантировано. Регулярно сохраняйте резервную копию.');break;}
 case 'delete-patient':{
  const target=M.patient(state,id||$('[name="deletePatient"]')?.value);
@@ -156,11 +176,11 @@ case 'reload-state':{await queue;state=await DB.read();$('#storage-error').hidde
 async function switchPatient(id){if(!M.patient(state,id))throw Error('Пациент не найден');await saveDrafts();await commit(s=>{s.activePatient=id;});dirty=false;day=M.today();if(dialog.open){dialog.close();modalStack=[];}if(route==='questionnaire')route='control';render();}
 function answersFrom(f,def){const d=new FormData(f),a={};for(const q of def.questions){const v=d.get('q_'+q.id);if(q.type==='multi')a[q.id]=d.getAll('q_'+q.id);else a[q.id]=v===null||v===''?null:q.type==='presence'?v:Number(v);}if(def.id==='aas24'&&a.presence!=='yes')for(const k of Object.keys(a))if(k!=='presence')delete a[k];return a;}
 function recordBase(f,v){if(!M.dateOK(v.date)||v.date>M.today())throw Error('Проверьте дату: запись не может относиться к будущему.');return {id:f._meta?.id||M.uid(),patientId:patientRequired().id,date:v.date};}
-async function submit(f){if(f.id==='range-form'){const v=values(f);M.period(state,p().id,v.from,v.to);if(v.to>M.today())throw Error('Окончание периода не может быть в будущем.');from=v.from;to=v.to;await go(route);return;}
+async function submit(f){if(f.id==='range-form'){const v=values(f);M.period(state,p().id,v.from,v.to);if(v.to>M.today())throw Error('Окончание периода не может быть в будущем.');from=v.from;to=v.to;await go(route);if(route==='diary')focusDiarySection('history-title');return;}
 await saveDrafts();
 const v=values(f),meta=f._meta||{};let changes={},nextRoute=null,keepMain=false;
-if(f.id==='profile-form'){if(!v.name?.trim())throw Error('Укажите имя или обозначение пациента.');if(v.dob&&(!M.dateOK(v.dob)||v.dob>M.today()))throw Error('Проверьте дату рождения.');const patientId=meta.id||M.uid();await commit(s=>{const old=M.patient(s,patientId)||{};M.put(s,'patients',{...old,id:patientId,name:v.name.trim(),dob:v.dob||'',respondent:v.respondent||'',diagnoses:new FormData(f).getAll('diagnoses'),confirmed:!!v.confirmed,wheals:v.wheals||'',itch:v.itch||'',recurrentEdema:v.recurrentEdema||'',angio:v.recurrentEdema==='yes',onset:v.onset||'',pregnancy:!!v.pregnancy,lactation:!!v.lactation,notes:v.notes||''},meta.expected??null);s.activePatient=patientId;});nextRoute='today';}
-else if(f.id==='day-form'){const base=recordBase(f,v),ctx=M.context(p(),v.date,v.respondent||''),previous=meta.id?getRow('days',meta.id):null,uas=M.dayUAS(p(),v.date,previous),answers=uas.locked?(previous.answers||{}):uas.show?answersFrom(f,V.definition(uas.definitionId)):{};const uasRecord=uas.locked?(previous.uasRecord||null):uas.show?(NKAgePolicy.record('uas7',answers,ctx).record||null):null;await commit(s=>{M.saveDay(s,{...base,answers,context:ctx,uasDefinitionId:uas.show?uas.definitionId:null,uasRecord,swelling:v.swelling||'',swellingText:v.swelling==='yes'?(v.swellingText||''):'',description:v.description||'',comment:v.comment||'',expected:meta.expected??null});clearDraft(s,f);});day=v.date;nextRoute='today';}
+if(f.id==='profile-form'){if(!v.name?.trim())throw Error('Укажите имя или обозначение пациента.');if(v.dob&&(!M.dateOK(v.dob)||v.dob>M.today()))throw Error('Проверьте дату рождения.');const patientId=meta.id||M.uid(),changingPatient=patientId!==state.activePatient;await commit(s=>{const old=M.patient(s,patientId)||{};M.put(s,'patients',{...old,id:patientId,name:v.name.trim(),dob:v.dob||'',respondent:v.respondent||'',diagnoses:new FormData(f).getAll('diagnoses'),confirmed:!!v.confirmed,wheals:v.wheals||'',itch:v.itch||'',recurrentEdema:v.recurrentEdema||'',angio:v.recurrentEdema==='yes',onset:v.onset||'',pregnancy:!!v.pregnancy,lactation:!!v.lactation,notes:v.notes||''},meta.expected??null);s.activePatient=patientId;});if(changingPatient)day=M.today();nextRoute='diary';}
+else if(f.id==='day-form'){const base=recordBase(f,v),ctx=M.context(p(),v.date,v.respondent||''),previous=meta.id?getRow('days',meta.id):null,uas=M.dayUAS(p(),v.date,previous),answers=uas.locked?(previous.answers||{}):uas.show?answersFrom(f,V.definition(uas.definitionId)):{};const uasRecord=uas.locked?(previous.uasRecord||null):uas.show?(NKAgePolicy.record('uas7',answers,ctx).record||null):null;await commit(s=>{M.saveDay(s,{...base,answers,context:ctx,uasDefinitionId:uas.show?uas.definitionId:null,uasRecord,swelling:v.swelling||'',swellingText:v.swelling==='yes'?(v.swellingText||''):'',description:v.description||'',comment:v.comment||'',expected:meta.expected??null});clearDraft(s,f);});day=v.date;nextRoute='diary';}
 else if(f.id==='assessment-form'){const base=recordBase(f,v),id=meta.questionId||questionId,t=V.tool(id),answers=answersFrom(f,V.definition(t.definitionId)),ctx=M.context(p(),v.date,v.respondent),scored=NKAgePolicy.record(id,answers,ctx);if(!Number.isFinite(scored.score))throw Error(scored.details||'Не хватает ответов или данных о применимости. Черновик можно сохранить, перейдя в другой раздел.');await commit(s=>{const old=M.own(s,'assessments',p().id).find(x=>x.instrumentId===scored.record.instrumentId&&x.date===v.date);if(old)throw Error('За эту дату уже сохранена такая оценка. Если она ошибочна, удалите её в дневнике перед новой записью.');M.put(s,'assessments',{...scored.record,...base});clearDraft(s,f);});nextRoute='control';}
 else if(f.id==='plan-form'){await commit(s=>{const prev=meta.id?getRow('plans',meta.id):null;M.savePlan(s,{patientId:p().id,drug:v.drug,dose:v.dose,schedule:v.schedule,start:v.start,end:v.end,note:v.note,lineage:prev?.lineage,supersedes:prev?.id});clearDraft(s,f);});nextRoute='plans';}
 else if(f.id==='intake-form'){const base=recordBase(f,v);if(!['taken','skipped','unknown'].includes(v.status))throw Error('Укажите, что произошло с приёмом препарата.');if(!v.drug?.trim())throw Error('Укажите название препарата.');await commit(s=>{const old=meta.id?M.own(s,'intakes',base.patientId).find(r=>r.id===meta.id):null;const plan=M.resolveIntakePlan(s,base.patientId,base.date,v.planId,old);const skipped=v.status==='skipped';M.put(s,'intakes',{...base,drug:v.drug.trim(),status:v.status,time:v.time,amount:skipped?'':v.amount||'',unit:skipped?'':v.unit||'',note:v.note,planId:plan?.id||null,planSnapshot:plan},meta.expected??null);clearDraft(s,f);});}
@@ -181,13 +201,13 @@ async function inspectImport(input){
  for(const x of data.images){const photo=metadata.get(x.id);if(!photo)throw Error('Некорректный список фотографий.');metadata.delete(x.id);const blob=await DB.fromDataURL(x.data);if(blob.type!==photo.mime)throw Error('Не совпадает формат фотографии.');images.push({id:x.id,blob});}
  if(!input.isConnected||input.files[0]!==file)return;
  pendingImport={incoming,images};const matches=incoming.patients.filter(x=>M.patient(state,x.id));show('Проверка резервной копии',`<p>Пациентов: ${incoming.patients.length}. Фотографий: ${images.length}.</p><p>${incoming.patients.map(x=>esc(x.name)).join('<br>')}</p><p>Добавление создаст отдельные дневники и сохранит существующие.</p>${btn('Добавить отдельными пациентами','confirm-import','data-mode="add"','full')}${matches.length?`<p class="notice">Замена полностью заменит существующие дневники с совпадающими идентификаторами: ${matches.map(x=>esc(x.name)).join(', ')}. Их более новые записи будут удалены.</p>${btn('Заменить совпадающие дневники','confirm-import','data-mode="replace"','full danger')}`:''}`);}
-async function importBackup(replace){if(!pendingImport?.incoming)throw Error('Сначала выберите файл.');const {incoming,images}=pendingImport;await commit(s=>{const result=M.mergeBackup(s,incoming,replace);return {remove:result.removed,add:images.map(x=>({id:result.map.get(x.id)||x.id,blob:x.blob}))};});for(const u of urls.values())URL.revokeObjectURL(u);urls.clear();pendingImport=null;await close();route='data';render();toast('Резервная копия восстановлена');}
+async function importBackup(replace){if(!pendingImport?.incoming)throw Error('Сначала выберите файл.');const {incoming,images}=pendingImport;await commit(s=>{const result=M.mergeBackup(s,incoming,replace);return {remove:result.removed,add:images.map(x=>({id:result.map.get(x.id)||x.id,blob:x.blob}))};});for(const u of urls.values())URL.revokeObjectURL(u);urls.clear();pendingImport=null;await close();day=M.today();route='data';render();toast('Резервная копия восстановлена');}
 async function preparePrint(){const selected=[...main.querySelectorAll('[name=reportPhotos]:checked')].map(x=>x.value),photos=M.period(state,p().id,from,to).photos.filter(x=>selected.includes(x.id));$('#report-images').innerHTML=photos.length?'<h2>Выбранные фотографии</h2>'+V.photos(photos):'';await loadImages($('#report-images'));await Promise.all([...$('#report-images').querySelectorAll('img')].map(img=>img.decode().catch(()=>{})));}
 main.addEventListener('click', async event => {
  const button = event.target.closest('.family-calendar button');
  if (!button) return;
  try {
-  if (button.hasAttribute('data-week-records')) { await go('diary'); return; }
+  if (button.hasAttribute('data-week-records')) { focusDiarySection('history-title'); return; }
   const date = button.dataset.day;
   if (date === day || !M.dateOK(date) || date > M.today()) return;
   await saveDrafts();
@@ -199,8 +219,8 @@ main.addEventListener('click', async event => {
 });
 document.addEventListener('click',async e=>{const el=e.target.closest('[data-action]');if(!el)return;e.preventDefault();if(el.disabled)return;try{await actions(el.dataset.action,el);}catch(err){failure(err);}});
 document.addEventListener('submit',async e=>{if(!(e.target instanceof HTMLFormElement))return;e.preventDefault();const f=e.target,b=f.querySelector('[type=submit]');if(b?.disabled)return;if(b)b.disabled=true;try{await submit(f);}catch(err){failure(err,f);}finally{if(b)b.disabled=false;}});
-document.addEventListener('input',e=>{const f=e.target.form;if(!f||f.id==='range-form')return;f._dirty=true;f.dataset.unsaved='true';dirty=true;clearTimeout(draftTimer);draftTimer=setTimeout(()=>saveDrafts().catch(e=>failure(e,f)),600);});
-document.addEventListener('change',async e=>{try{if(e.target.id==='patient-select'){if(e.target.value && e.target.value!==state.activePatient)await switchPatient(e.target.value);return;}if(e.target.name==='importFile'){await inspectImport(e.target);return;}if(e.target.matches('[data-day-date]')){const next=e.target.value;if(!M.dateOK(next)||next>M.today())throw Error('Проверьте дату.');e.target.value=day;await saveDrafts();day=next;dirty=false;render();return;}if(e.target.form?.id==='intake-form'&&['date','status'].includes(e.target.name))syncIntake(e.target.form);if(e.target.name==='q_presence'&&e.target.value!=='yes'){for(const input of e.target.form.querySelectorAll('[data-aas-detail] input,[data-aas-detail] select')){if(input.type==='checkbox')input.checked=false;else input.value='';}}conditional();}catch(err){failure(err);}});
+document.addEventListener('input',e=>{const f=e.target.form;if(!f||f.id==='range-form'||e.target.matches('[data-day-date]'))return;f._dirty=true;f.dataset.unsaved='true';dirty=true;clearTimeout(draftTimer);draftTimer=setTimeout(()=>saveDrafts().catch(e=>failure(e,f)),600);});
+document.addEventListener('change',async e=>{try{if(e.target.id==='patient-select'){if(e.target.value && e.target.value!==state.activePatient)await switchPatient(e.target.value);return;}if(e.target.name==='importFile'){await inspectImport(e.target);return;}if(e.target.matches('[data-day-date]')){const next=e.target.value;e.target.value=day;if(!M.dateOK(next)||next>M.today())throw Error('Проверьте дату.');await saveDrafts();day=next;dirty=false;render();return;}if(e.target.form?.id==='intake-form'&&['date','status'].includes(e.target.name))syncIntake(e.target.form);if(e.target.name==='q_presence'&&e.target.value!=='yes'){for(const input of e.target.form.querySelectorAll('[data-aas-detail] input,[data-aas-detail] select')){if(input.type==='checkbox')input.checked=false;else input.value='';}}conditional();}catch(err){failure(err);}});
 dialog.addEventListener('cancel',e=>{e.preventDefault();close().catch(failure);});
 window.addEventListener('beforeunload',e=>{if([...document.querySelectorAll('form')].some(f=>f._dirty)||[...document.querySelectorAll('input[type=file]')].some(x=>x.files.length&&x.name==='image')){e.preventDefault();e.returnValue='';}});
 channel?.addEventListener('message',async e=>{if(e.data.revision<=state.revision)return;if(hasDirty()||dialog.open){$('#storage-error').hidden=false;$('#storage-error').innerHTML='В другой вкладке изменились записи. '+btn('Перечитать данные','reload-state','','outline');return;}await queue;state=await DB.read();render();});
