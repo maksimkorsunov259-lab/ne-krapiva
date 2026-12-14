@@ -137,7 +137,7 @@ case 'current-date':await openDay(M.today());break;
 case 'plan':patientRequired();show(id?'Изменить назначение':'Новое назначение',V.planForm(p(),id?getRow('plans',id):{}),{id});break;
 case 'intake':patientRequired();show('Приём препарата',V.intakeForm(state,p(),{date:entryDate}),{date:entryDate});break;
 case 'edema':patientRequired();show('Эпизод отёка',V.edemaForm({date:entryDate}),{date:entryDate});break;
-case 'factor':patientRequired();show('Обстоятельство (раздражитель)',V.factorForm({date:entryDate}),{date:entryDate});break;
+case 'factor':patientRequired();show('Раздражители',V.factorForm({date:entryDate}),{date:entryDate});break;
 case 'photo':patientRequired();show('Добавить фотографию',form('photo-form',`${field('Дата','date',entryDate,'date',`required max="${M.today()}"`)}${field('Фотография','image','','file','accept="image/png,image/jpeg,image/webp" required')}${field('Подпись','caption','','text','maxlength="300"')}<p class="hint">До 5 МБ. Фотография хранится только на устройстве.</p><button type="submit" class="full">Сохранить фотографию</button>`),{date:entryDate});break;
 case 'emergency-edit':{patientRequired();const r=M.own(state,'emergency',p().id)[0];show('Экстренный план врача',form('emergency-form',`${field('Дата плана','date',r?.date||M.today(),'date','required')}${area('План врача','text',r?.text)}${field('Фото документа — необязательно','image','','file','accept="image/png,image/jpeg,image/webp"')}${r?.photoId?check('Удалить сохранённое фото','removePhoto'):''}<button type="submit" class="full">Сохранить план</button>`),{id:r?.id,expected:r?.updatedAt});break;}
 case 'edit':{const r=getRow(el.dataset.table,id);if(el.dataset.table==='days'){await openDay(r.date);}else{const renderers={intakes:()=>V.intakeForm(state,p(),r),edema:()=>V.edemaForm(r),factors:()=>V.factorForm(r)};show('Изменить запись',renderers[el.dataset.table](),{id:r.id,expected:r.updatedAt});}break;}
@@ -191,7 +191,7 @@ else if(f.id==='intake-form'){const base=recordBase(f,v);if(!['taken','skipped',
 else if(f.id==='edema-form'||f.id==='factor-form'){const base=recordBase(f,v),table=f.id==='edema-form'?'edema':'factors';
  if(table==='factors'){
   v.name=v.name.trim();
-  if(!v.name)throw Error('Выберите обстоятельство или впишите свой вариант.');
+  if(!v.name)throw Error('Выберите возможный раздражитель или впишите свой вариант.');
  }
  await commit(s=>{M.put(s,table,{...v,...base},meta.expected??null);clearDraft(s,f);});}
 else if(f.id==='photo-form'){const file=f.querySelector('[name=image]').files[0];await DB.checkImage(file);const base=recordBase(f,v);await commit(s=>{M.put(s,'photos',{...base,caption:v.caption,mime:file.type,size:file.size,kind:'symptoms'});clearDraft(s,f);return {add:[{id:base.id,blob:file}]};});}
