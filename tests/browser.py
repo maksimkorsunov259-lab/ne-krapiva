@@ -1,6 +1,6 @@
 """Real Chromium PWA integration tests; all profiles and photos are synthetic."""
 import functools,http.server,threading,pathlib,tempfile,shutil,json,subprocess,os,datetime
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect,sync_playwright
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 class Quiet(http.server.SimpleHTTPRequestHandler):
  def log_message(self,*a):pass
@@ -25,6 +25,11 @@ try:
   browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
   ctx=browser.new_context(accept_downloads=True);page=ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
   page.goto(BASE);page.evaluate('navigator.serviceWorker.ready');page.reload();page.get_by_role('button',name='Создать профиль пациента').wait_for()
+  row=page.locator('.family-patient-row')
+  expect(row.locator('select option:checked')).to_have_text('Новый пациент')
+  expect(row.locator('select')).to_be_disabled()
+  expect(row.locator('button')).to_have_text('Пациенты')
+  expect(page.locator('.sticky')).not_to_contain_text('Дневник на вашем устройстве')
   # Full empty state, profile and a real day.
   assert page.locator('[data-family-empty]').is_visible()
   background=page.evaluate("()=>getComputedStyle(document.documentElement).backgroundColor")
@@ -35,8 +40,20 @@ try:
   assert page.locator('[data-family-empty]').evaluate("(el)=>getComputedStyle(el).backgroundColor")==strip
   page.set_viewport_size({'width':1440,'height':1000})
   passed('Desktop gutters contrast with the empty diary strip; mobile colors are unchanged')
+  row.locator('button').click()
+  expect(page.locator('dialog.family-patients-dialog')).to_be_visible()
+  expect(page.locator('#overlay').get_by_role('button',name='Добавить пациента')).to_be_enabled()
   create(page,'Тестовый взрослый','1990-01-01');patient_id=snapshot(page)['activePatient']
   f=page.locator('#day-form');f.locator('[name=q_wheals]').select_option('1');f.locator('[name=q_itch]').select_option('2');f.locator('[name=swelling][value=no]').check();f.locator('[name=comment]').fill('<img src=x onerror=alert(1)> тестовая запись');f.get_by_role('button',name='Сохранить запись',exact=True).click();page.wait_for_timeout(100);page.reload();page.locator('[name=q_wheals]').wait_for();assert page.locator('[name=q_wheals]').input_value()=='1';assert len(snapshot(page)['days'])==1;assert page.locator('[data-family-empty]').is_hidden();passed('IndexedDB persists profile and day after reload; no seeded patients')
+  cells=page.locator('.family-calendar [data-day]')
+  assert cells.count()==7 and cells.last.get_attribute('data-status')=='recorded'
+  page.locator('[name=comment]').fill('Черновик при выборе дня')
+  cells.nth(5).click()
+  expect(page.locator('[data-day-date]')).to_have_value(cells.nth(5).get_attribute('data-day'))
+  assert cells.nth(5).get_attribute('data-status')=='empty'
+  cells.last.click()
+  expect(page.locator('[name=comment]')).to_have_value('Черновик при выборе дня')
+  passed('Weekly calendar distinguishes saved records from empty days and restores the daily draft')
   # Save a partial edited day: absent itch must be null.
   page.locator('[name=q_itch]').select_option('');page.get_by_role('button',name='Сохранить изменения',exact=True).click();page.wait_for_timeout(100);s=snapshot(page);assert s['days'][0]['uasRecord']['result']['score'] is None;passed('Partial daily record stays incomplete, not zero')
   # Draft survives emergency overlay and switching sections, then reload.

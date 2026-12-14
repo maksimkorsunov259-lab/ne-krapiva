@@ -1,0 +1,91 @@
+/* Weekly patient calendar. The layout follows ЕмПрикорм. */
+:is(body, #pf-demo, #em-demo) .family-calendar {
+  --calendar-accent: var(--orange, var(--em-accent, var(--pf-accent, var(--primary, #9e501b))));
+  box-sizing: border-box;
+  max-width: 712px;
+  margin: 16px auto 0;
+  padding: 20px;
+  border: 1px solid transparent;
+  border-radius: 21px;
+  background: white;
+  font: 400 16px/1.5 system-ui, sans-serif;
+  text-align: left;
+}
+:is(body, #pf-demo, #em-demo) .family-calendar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+:is(body, #pf-demo, #em-demo) .family-calendar-head h3 {
+  margin: 0;
+  font: 700 17px/1.35 system-ui, sans-serif;
+}
+:is(body, #pf-demo, #em-demo) .family-calendar-head button {
+  width: auto;
+  min-height: 36px;
+  margin: 0;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--calendar-accent);
+  font: 400 16px/1.35 system-ui, sans-serif;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+:is(body, #pf-demo, #em-demo) .family-calendar-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin: 18px 0 0;
+}
+:is(body, #pf-demo, #em-demo) .family-calendar-week button.family-calendar-day {
+  box-sizing: border-box;
+  display: grid;
+  align-content: center;
+  gap: 7px;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  padding: 10px 0;
+  border: 2px solid transparent;
+  border-radius: 15px;
+  box-shadow: none;
+  background: #f7f3eb;
+  color: inherit;
+  font: 500 14px/1.35 system-ui, sans-serif;
+  text-align: center;
+  cursor: pointer;
+}
+:is(body, #pf-demo, #em-demo) .family-calendar-day small {
+  color: inherit;
+  font: 500 11px/1.5 system-ui, sans-serif;
+}
+:is(body, #pf-demo, #em-demo) .family-calendar-day b { font: 700 17px/1 system-ui, sans-serif; }
+:is(body, #pf-demo, #em-demo) .family-calendar-week button.family-calendar-day[data-status="ok"] { background: #eaf2e2; color: #315733; }
+:is(body, #pf-demo, #em-demo) .family-calendar-week button.family-calendar-day[data-status="pending"] { background: #fff0bd; color: #6d5014; }
+:is(body, #pf-demo, #em-demo) .family-calendar-week button.family-calendar-day[data-status="symptom"] { background: #fce3dd; color: #862e27; }
+:is(body, #pf-demo, #em-demo) .family-calendar-week button.family-calendar-day[data-status="recorded"] { background: #eaf0f5; color: #334e66; }
+:is(body, #pf-demo, #em-demo) .family-calendar-week button.family-calendar-day[aria-pressed="true"] { border-color: var(--calendar-accent); }
+:is(body, #pf-demo, #em-demo) .family-calendar button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+:is(body, #pf-demo, #em-demo) .family-calendar-key,
+:is(body, #pf-demo, #em-demo) .family-calendar-detail {
+  margin: 12px 0 0;
+  font: 400 13px/1.5 system-ui, sans-serif;
+  color: var(--muted, var(--em-muted, var(--pf-muted, #695f55)));
+}
+:is(body, #pf-demo, #em-demo) .family-calendar-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25em 1em;
+  margin-top: 13px;
+}
+@media (max-width: 350px) {
+  :is(body, #pf-demo, #em-demo) .family-calendar { padding: 16px; }
+  :is(body, #pf-demo, #em-demo) .family-calendar-week { gap: 4px; }
+}
+@media print {
+  :is(body, #pf-demo, #em-demo) .family-calendar { display: none; }
+}

@@ -1,0 +1,101 @@
+/* Shared sizes and type for equivalent controls in the five diaries. */
+@media screen {
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body .app, body #pf-demo, body #em-demo, body .layout .device, body dialog {
+    font-family: system-ui, sans-serif;
+    line-height: 1.5;
+  }
+
+  body :is(#pf-demo, #em-demo, .layout, .app, dialog) :is(button, input, select, textarea) {
+    font-family: system-ui, sans-serif;
+    letter-spacing: normal;
+  }
+
+  body :is(#pf-demo, #em-demo, .layout, .app) :is(.family-topbar, .sticky) .family-patient-row {
+    --patient-ink: var(--pf-text, var(--em-ink, var(--ink, #392e3b)));
+    --patient-line: var(--pf-line, var(--em-line, var(--line, #dfd2df)));
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+    margin: 0;
+    padding: 0 24px 12px;
+    background: white;
+    border: 0;
+  }
+  body :is(#pf-demo, #em-demo, .layout, .app) .family-patient-row > label {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    color: var(--pf-muted, var(--em-muted, var(--muted, #695e6b)));
+    font: 400 13px/1.5 system-ui, sans-serif;
+  }
+  body :is(#pf-demo, #em-demo, .layout, .app) .family-patient-row :is(select, button) {
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 46px;
+    padding: 10px 12px;
+    margin: 0;
+    border: 1px solid var(--patient-line);
+    border-radius: 12px;
+    background-color: white;
+    color: var(--patient-ink);
+    font: 400 16px/1.5 system-ui, sans-serif;
+    white-space: nowrap;
+  }
+  body :is(#pf-demo, #em-demo, .layout, .app) .family-patient-row select {
+    display: block;
+    width: 100%;
+    margin-top: 5px;
+    text-overflow: ellipsis;
+  }
+  body :is(#pf-demo, #em-demo, .layout, .app) .family-patient-row button {
+    flex: none;
+    width: auto;
+  }
+  .family-patient-row select:disabled:has(option:only-child[value=""]) {
+    opacity: 1;
+    -webkit-text-fill-color: currentColor;
+  }
+  :is(#pf-demo, #em-demo, .layout, .app, #overlay) :is(main, .dialoghead, #dialog-body) :is(h2, h3) {
+    font: 700 17px/1.35 system-ui, sans-serif;
+  }
+  :is(#pf-demo, #em-demo, .layout, .app, #overlay) :is(main, #dialog-body) h2 {
+    font: 700 25px/1.2 system-ui, sans-serif;
+    letter-spacing: -.7px;
+  }
+  body #overlay .dialoghead h2 { font: 700 20px/1.35 system-ui, sans-serif; margin: 0; }
+  body :is(#pf-demo, #em-demo, .layout, .app, #overlay) :is(main, #dialog-body) label:has(> :is(input:not([type=checkbox],[type=radio],[type=file],[type=hidden]), select, textarea)) {
+    font: 500 14px/1.5 system-ui, sans-serif;
+  }
+  body :is(#pf-demo, #em-demo, .layout, .app, #overlay) :is(main, #dialog-body) :is(input:not([type=checkbox],[type=radio],[type=file],[type=range],[type=hidden]),select,textarea) {
+    font: 400 16px/1.5 system-ui, sans-serif;
+    box-sizing: border-box;
+    border-radius: 12px;
+    min-height: 46px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 10px 12px;
+  }
+  body :is(#pf-demo, #em-demo, .layout, .app, #overlay) :is(main, #dialog-body) button:is(.pf-wide,.em-wide,.wide,.full,.primary,.em-primary,.pf-primary,[type=submit]),
+  body :is(#pf-demo, #em-demo, .layout, .app) :is(.update,.update-banner,.em-update-banner,.pf-update-banner) button {
+    min-height: 44px;
+    padding: 9px 13px;
+    font: 600 16px/1.5 system-ui, sans-serif;
+    border-radius: 12px;
+  }
+  body :is(#pf-demo, #em-demo, .layout, .app, #overlay) :is(main, #dialog-body) button:is(.pf-wide,.em-wide,.wide,.outline):not(.primary,.em-primary,.pf-primary,[type=submit]) {
+    font-weight: 400;
+  }
+  body :is(#pf-demo, #em-demo, .layout, .app, #overlay) :is(main, #dialog-body) button:is(.link,.em-link,.textbutton,.pf-profile-link) {
+    min-height: 44px;
+    font: 400 16px/1.5 system-ui, sans-serif;
+    text-underline-offset: 3px;
+  }
+}
+@media screen and (max-width: 600px) {
+  body :is(#pf-demo, #em-demo, .layout, .app) :is(.family-topbar, .sticky) .family-patient-row {
+    padding: 0 14px 10px;
+    gap: 10px;
+  }
+}

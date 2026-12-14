@@ -32,7 +32,13 @@ function saveDrafts(){clearTimeout(draftTimer);const patientId=p()?.id;if(!patie
 function clearDraft(s,f){if(f._key)s.drafts=s.drafts.filter(x=>!(x.patientId===state.activePatient&&x.key===f._key));}
 function hasDirty(){return dirty||!!document.querySelector('form[data-unsaved="true"]');}
 async function go(next){await saveDrafts();await queue;if(dialog.open){dialog.close();modalStack=[];}route=next;dirty=false;render();window.scrollTo({top:0,behavior:'instant'});}
-function header(){const patient=p();document.querySelector('[data-family-empty]').hidden=!ready||(patient&&['days','intakes','edema','factors','assessments','photos'].some(k=>M.own(state,k,patient.id).length>0));$('#patientbar').innerHTML=state.patients.length?`<div class="patientrow"><label>Пациент<select id="patient-select" aria-label="Выбор пациента">${state.patients.map(x=>`<option value="${x.id}" ${x.id===state.activePatient?'selected':''}>${esc(x.name)}${x.dob?', '+human(x.dob):''}</option>`).join('')}</select></label>${btn('Пациенты','patients','','outline')}</div>`:`<div class="patientrow"><span>Дневник на вашем устройстве</span>${btn('Добавить пациента','profile','','outline')}</div>`;$('#navigation').innerHTML=tabs.map(([id,icon,title])=>`<button data-action="route" data-route="${id}" ${route===id?'aria-current="page"':''}><span aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${navIcons[id]}</svg></span>${title}</button>`).join('');}
+function header(){const patient=p();document.querySelector('[data-family-empty]').hidden=!ready||(patient&&['days','intakes','edema','factors','assessments','photos'].some(k=>M.own(state,k,patient.id).length>0));
+ const options=state.patients.map(x=>`<option value="${esc(x.id)}" ${x.id===state.activePatient?'selected':''}>${esc(x.name)}${x.dob?', '+human(x.dob):''}</option>`).join('');
+ $('#patientbar').innerHTML=`<div class="patientrow family-patient-row">
+  <label for="patient-select">Пациент<select id="patient-select" aria-label="Выбрать пациента" ${options?'':'disabled'}>${options||'<option value="">Новый пациент</option>'}</select></label>
+  ${btn('Пациенты','patients','','outline')}
+ </div>`;
+ $('#navigation').innerHTML=tabs.map(([id,icon,title])=>`<button data-action="route" data-route="${id}" ${route===id?'aria-current="page"':''}><span aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${navIcons[id]}</svg></span>${title}</button>`).join('');}
 function render(){header();mainMeta={};const patient=p();if(!ready){main.innerHTML=card('<h2>Не удалось открыть дневник</h2><p>Данные не сбрасываются. Проверьте доступность хранилища браузера и повторите открытие.</p>'+btn('Повторить','boot')+btn('Срочная помощь','emergency','','full danger'));return;}
 if(!patient&&!['guide','data'].includes(route)){main.innerHTML=card('<h2>НеКрапива</h2><p>Дневник контроля крапивницы и отёков для вас и вашего врача.</p><p>Начните с профиля. Все записи останутся на этом устройстве.</p>'+btn('Создать профиль пациента','profile','','full'));return;}
 if(route==='today'){main.innerHTML=V.daily(state,patient,day);const r=M.own(state,'days',patient.id).find(x=>x.date===day);mainMeta={id:r?.id,date:day,expected:r?.updatedAt};}
@@ -46,8 +52,15 @@ else if(route==='report')main.innerHTML=V.report(state,patient,from,to);
 else if(route==='questionnaire'){main.innerHTML=V.back('Контроль','control')+V.questionnaire(patient,questionId,day);mainMeta={date:day,questionId};}
 else main.innerHTML=V.guide();attachForms(main,mainMeta);loadImages(main);if(route==='data')offlineStatus().then(t=>{const el=$('#offline-status');if(el)el.textContent=t;});reminder();}
 function reminder(){if(route!=='today'||!p()?.reminders)return;const settings=p().reminders,notes=[];if(settings.daily&&!M.own(state,'days',p().id).some(x=>x.date===M.today())&&new Date().toTimeString().slice(0,5)>=(settings.time||'20:00'))notes.push('Сегодня ещё нет суточной записи.');if(settings.questionnaires){for(const item of NKAgePolicy.select(M.context(p())).selected.filter(x=>['uct','aect4w','aect3m'].includes(x.id))){const latest=M.own(state,'assessments',p().id).filter(x=>x.instrumentId===item.id).sort((a,b)=>b.date.localeCompare(a.date))[0];if(!latest||latest.date<=M.shift(M.today(),item.id==='aect3m'?-90:-28))notes.push('Можно заполнить '+item.tool.name+' за соответствующий период.');}}if(notes.length)main.insertAdjacentHTML('afterbegin',`<div class="notice">${notes.map(esc).join('<br>')}</div>`);}
-function show(title,html,meta={}){if(dialog.open){const fragment=document.createDocumentFragment();while(body.firstChild)fragment.append(body.firstChild);modalStack.push({title:$('#dialog-title').textContent,fragment,meta:modalMeta});}$('#dialog-title').textContent=title;body.innerHTML=html;modalMeta=meta;attachForms(body,meta);if(!dialog.open)dialog.showModal();dialog.scrollTop=0;loadImages(body);}
-async function close(){const file=[...body.querySelectorAll('input[type=file]')].some(x=>x.files.length);if(file&&!confirm('Фотография ещё не сохранена. Закрыть форму без неё?'))return;const profile=body.querySelector('#profile-form');if(profile?._dirty&&!confirm('Закрыть профиль без сохранения изменений?'))return;await saveDrafts();if(modalStack.length){const old=modalStack.pop();$('#dialog-title').textContent=old.title;body.replaceChildren(old.fragment);modalMeta=old.meta;}else{dialog.close();body.replaceChildren();modalMeta={};}dirty=[...document.querySelectorAll('form')].some(f=>f.dataset.unsaved==='true');}
+function stylePatientsDialog(){
+ const patients=!!body.querySelector('.family-patients-list');
+ dialog.classList.toggle('family-patients-dialog',patients);
+ dialog.querySelector('.dialoghead').classList.toggle('family-patients-head',patients);
+ dialog.querySelector('[data-action=close]').classList.toggle('family-patients-back',patients);
+ body.classList.toggle('family-patients-body',patients);
+}
+function show(title,html,meta={}){if(dialog.open){const fragment=document.createDocumentFragment();while(body.firstChild)fragment.append(body.firstChild);modalStack.push({title:$('#dialog-title').textContent,fragment,meta:modalMeta});}$('#dialog-title').textContent=title;body.innerHTML=html;stylePatientsDialog();modalMeta=meta;attachForms(body,meta);if(!dialog.open)dialog.showModal();dialog.scrollTop=0;loadImages(body);}
+async function close(){const file=[...body.querySelectorAll('input[type=file]')].some(x=>x.files.length);if(file&&!confirm('Фотография ещё не сохранена. Закрыть форму без неё?'))return;const profile=body.querySelector('#profile-form');if(profile?._dirty&&!confirm('Закрыть профиль без сохранения изменений?'))return;await saveDrafts();if(modalStack.length){const old=modalStack.pop();$('#dialog-title').textContent=old.title;body.replaceChildren(old.fragment);stylePatientsDialog();modalMeta=old.meta;}else{dialog.close();body.replaceChildren();modalMeta={};}dirty=[...document.querySelectorAll('form')].some(f=>f.dataset.unsaved==='true');}
 async function loadImages(root){for(const img of root.querySelectorAll('[data-photo]')){const id=img.dataset.photo;try{let u=urls.get(id);if(!u){const blob=await DB.imageBlob(id);if(!blob){img.alt='Фотография недоступна в этой копии';continue;}u=URL.createObjectURL(blob);urls.set(id,u);}img.src=u;}catch{img.alt='Не удалось открыть фотографию';}}}
 function getRow(table,id){const r=state[table]?.find(x=>x.id===id&&x.patientId===p()?.id);if(!r)throw Error('Запись этого пациента не найдена.');return r;}
 function patientRequired(){if(!p())throw Error('Сначала добавьте пациента.');return p();}
@@ -68,7 +81,23 @@ function conditional(root=document){for(const select of root.querySelectorAll('s
  }
 }
 function askDelete(table,id){const r=getRow(table,id);show('Удалить запись?',`<p>${esc(table==='photos'?'Фотография':V.tableNames[table]||'Запись')}, ${human(r.date)}</p><p>После удаления запись не попадёт в отчёт и расчёты. Восстановить её можно только из ранее сохранённой резервной копии.</p>${btn('Удалить запись','confirm-delete',`data-table="${table}" data-id="${id}"`,'danger')}`);}
-function showPatients(){show('Пациенты',(state.patients.length?state.patients.map(x=>card(`<h3>${esc(x.name)}</h3><p>${x.dob?human(x.dob):'Дата рождения не указана'}</p><div class="row">${btn('Выбрать','switch',`data-id="${x.id}"`)}${btn('Изменить профиль','profile',`data-id="${x.id}"`,'outline')}${btn('Удалить профиль','delete-patient',`data-id="${x.id}" data-origin="patients"`,'outline danger')}</div>`)).join(''):'<p>Пока нет пациентов.</p>')+btn('Добавить пациента','profile','','full'));}
+function showPatients(){
+ const cards=state.patients.map(patient=>{
+  const active=patient.id===state.activePatient;
+  const id=`data-id="${esc(patient.id)}"`;
+  const details=patient.dob?'Дата рождения: '+human(patient.dob):'Дата рождения не указана';
+  return `<article class="card family-patients-card">
+   <h3>${esc(patient.name)}</h3><p class="family-patients-details">${details}</p>
+   <div class="family-patients-actions">
+    ${btn(active?'Выбран':'Выбрать','switch',id+(active?' disabled':''),'family-patients-back')}
+    ${btn('Изменить профиль','profile',id,'family-patients-outline')}
+    ${btn('Удалить профиль','delete-patient',id+' data-origin="patients"','family-patients-danger')}
+   </div>
+  </article>`;
+ }).join('');
+ show('Пациенты',`<div class="family-patients-list">${cards||'<p>Пока нет пациентов.</p>'}</div>
+  <div class="family-patients-footer">${btn('Добавить пациента','profile','','family-patients-primary')}</div>`);
+}
 async function actions(action,el){const id=el.dataset.id;
 switch(action){
 case 'route':await go(el.dataset.route);break;
@@ -154,10 +183,24 @@ async function inspectImport(input){
  pendingImport={incoming,images};const matches=incoming.patients.filter(x=>M.patient(state,x.id));show('Проверка резервной копии',`<p>Пациентов: ${incoming.patients.length}. Фотографий: ${images.length}.</p><p>${incoming.patients.map(x=>esc(x.name)).join('<br>')}</p><p>Добавление создаст отдельные дневники и сохранит существующие.</p>${btn('Добавить отдельными пациентами','confirm-import','data-mode="add"','full')}${matches.length?`<p class="notice">Замена полностью заменит существующие дневники с совпадающими идентификаторами: ${matches.map(x=>esc(x.name)).join(', ')}. Их более новые записи будут удалены.</p>${btn('Заменить совпадающие дневники','confirm-import','data-mode="replace"','full danger')}`:''}`);}
 async function importBackup(replace){if(!pendingImport?.incoming)throw Error('Сначала выберите файл.');const {incoming,images}=pendingImport;await commit(s=>{const result=M.mergeBackup(s,incoming,replace);return {remove:result.removed,add:images.map(x=>({id:result.map.get(x.id)||x.id,blob:x.blob}))};});for(const u of urls.values())URL.revokeObjectURL(u);urls.clear();pendingImport=null;await close();route='data';render();toast('Резервная копия восстановлена');}
 async function preparePrint(){const selected=[...main.querySelectorAll('[name=reportPhotos]:checked')].map(x=>x.value),photos=M.period(state,p().id,from,to).photos.filter(x=>selected.includes(x.id));$('#report-images').innerHTML=photos.length?'<h2>Выбранные фотографии</h2>'+V.photos(photos):'';await loadImages($('#report-images'));await Promise.all([...$('#report-images').querySelectorAll('img')].map(img=>img.decode().catch(()=>{})));}
+main.addEventListener('click', async event => {
+ const button = event.target.closest('.family-calendar button');
+ if (!button) return;
+ try {
+  if (button.hasAttribute('data-week-records')) { await go('diary'); return; }
+  const date = button.dataset.day;
+  if (date === day || !M.dateOK(date) || date > M.today()) return;
+  await saveDrafts();
+  day = date;
+  dirty = false;
+  render();
+  main.querySelector('.family-calendar [aria-pressed="true"]').focus({preventScroll:true});
+ } catch (err) { failure(err); }
+});
 document.addEventListener('click',async e=>{const el=e.target.closest('[data-action]');if(!el)return;e.preventDefault();if(el.disabled)return;try{await actions(el.dataset.action,el);}catch(err){failure(err);}});
 document.addEventListener('submit',async e=>{if(!(e.target instanceof HTMLFormElement))return;e.preventDefault();const f=e.target,b=f.querySelector('[type=submit]');if(b?.disabled)return;if(b)b.disabled=true;try{await submit(f);}catch(err){failure(err,f);}finally{if(b)b.disabled=false;}});
 document.addEventListener('input',e=>{const f=e.target.form;if(!f||f.id==='range-form')return;f._dirty=true;f.dataset.unsaved='true';dirty=true;clearTimeout(draftTimer);draftTimer=setTimeout(()=>saveDrafts().catch(e=>failure(e,f)),600);});
-document.addEventListener('change',async e=>{try{if(e.target.id==='patient-select'){await switchPatient(e.target.value);return;}if(e.target.name==='importFile'){await inspectImport(e.target);return;}if(e.target.matches('[data-day-date]')){const next=e.target.value;if(!M.dateOK(next)||next>M.today())throw Error('Проверьте дату.');e.target.value=day;await saveDrafts();day=next;dirty=false;render();return;}if(e.target.form?.id==='intake-form'&&['date','status'].includes(e.target.name))syncIntake(e.target.form);if(e.target.name==='q_presence'&&e.target.value!=='yes'){for(const input of e.target.form.querySelectorAll('[data-aas-detail] input,[data-aas-detail] select')){if(input.type==='checkbox')input.checked=false;else input.value='';}}conditional();}catch(err){failure(err);}});
+document.addEventListener('change',async e=>{try{if(e.target.id==='patient-select'){if(e.target.value && e.target.value!==state.activePatient)await switchPatient(e.target.value);return;}if(e.target.name==='importFile'){await inspectImport(e.target);return;}if(e.target.matches('[data-day-date]')){const next=e.target.value;if(!M.dateOK(next)||next>M.today())throw Error('Проверьте дату.');e.target.value=day;await saveDrafts();day=next;dirty=false;render();return;}if(e.target.form?.id==='intake-form'&&['date','status'].includes(e.target.name))syncIntake(e.target.form);if(e.target.name==='q_presence'&&e.target.value!=='yes'){for(const input of e.target.form.querySelectorAll('[data-aas-detail] input,[data-aas-detail] select')){if(input.type==='checkbox')input.checked=false;else input.value='';}}conditional();}catch(err){failure(err);}});
 dialog.addEventListener('cancel',e=>{e.preventDefault();close().catch(failure);});
 window.addEventListener('beforeunload',e=>{if([...document.querySelectorAll('form')].some(f=>f._dirty)||[...document.querySelectorAll('input[type=file]')].some(x=>x.files.length&&x.name==='image')){e.preventDefault();e.returnValue='';}});
 channel?.addEventListener('message',async e=>{if(e.data.revision<=state.revision)return;if(hasDirty()||dialog.open){$('#storage-error').hidden=false;$('#storage-error').innerHTML='В другой вкладке изменились записи. '+btn('Перечитать данные','reload-state','','outline');return;}await queue;state=await DB.read();render();});

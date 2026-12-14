@@ -13,3 +13,16 @@
 /* Align comparable form fields without suppressing multi-line labels. */
 .columns>.field{display:flex;flex-direction:column;justify-content:space-between;min-width:0}
 .columns>.field>input{min-width:0;min-height:44px;block-size:46px;block-size:max(44px,calc(1lh + 22px))}
+
+@media screen {
+  .app #main { padding-inline: 24px; }
+  #overlay.family-patients-dialog .family-patients-card { margin: 0; padding: 18px; }
+  #overlay.family-patients-dialog .family-patients-card h3 { font-size: 18px; }
+  #overlay.family-patients-dialog .family-patients-head { align-items: center; }
+  #overlay.family-patients-dialog #dialog-body { padding: 20px; }
+  #overlay.family-patients-dialog .family-patients-actions button { margin: 0; }
+}
+@media screen and (max-width:600px) {
+  .app #main { padding-inline: 14px; }
+  #overlay.family-patients-dialog #dialog-body { padding: 12px; }
+}
