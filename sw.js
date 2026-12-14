@@ -1,6 +1,6 @@
 const PREFIX='ne-krapiva:'+new URL(self.registration.scope).pathname+':';
-const CACHE=PREFIX+"f3f41d36c9cc";
-const FILES=["index.html", "style.css", "family-header.css", "family-header.js", "family-author.css", "family-patients.css", "family-controls.css", "family-calendar.css", "family-calendar.js", "manifest.webmanifest", "src/age-policy.js", "src/app.js", "src/config.js", "src/definitions.js", "src/model.js", "src/registry.js", "src/runtime.js", "src/scoring.js", "src/storage.js", "src/ui.js", "src/views.js", "assets/app-qr.png", "assets/author.png", "assets/family-180.png", "assets/family-192.png", "assets/family-512.png", "assets/family-maskable-512.png", "assets/taplink-qr.png"];
+const CACHE=PREFIX+"7d60e5d6a1a9";
+const FILES=["index.html", "style.css", "family-header.css", "family-header.js", "family-author.css", "family-patients.css", "family-controls.css", "family-calendar.css", "family-calendar.js", "manifest.webmanifest", "src/age-policy.js", "src/app.js", "src/config.js", "src/definitions.js", "src/diary-options.js", "src/model.js", "src/registry.js", "src/runtime.js", "src/scoring.js", "src/storage.js", "src/suggestions.js", "src/ui.js", "src/views.js", "assets/app-qr.png", "assets/author.png", "assets/family-180.png", "assets/family-192.png", "assets/family-512.png", "assets/family-maskable-512.png", "assets/taplink-qr.png"];
 const URLS=FILES.map(f=>new URL(f,self.registration.scope).href);
 self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll(URLS.map(url=>new Request(url,{cache:'reload'})));})()));
 self.addEventListener('message',event=>{if(event.data?.type==='ACTIVATE')self.skipWaiting();});

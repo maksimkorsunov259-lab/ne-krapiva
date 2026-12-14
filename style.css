@@ -28,9 +28,8 @@
 }
 
 /* Day-specific actions and the daily questionnaire share the selected date. */
-.diary-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-.diary-head h2,.day-extras .hint{margin:0}
-.diary-head button.link,.day-extras button.link{padding:0;min-height:44px;text-align:left}
+.day-extras .hint{margin:0}
+.day-extras button.link{padding:0;min-height:44px;text-align:left}
 .day-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .day-actions button{min-width:0;padding:11px 8px;overflow-wrap:anywhere}
 .day-context{padding-bottom:10px}
@@ -40,3 +39,59 @@
 .current-date{display:block;margin:6px auto -8px}
 #history-title,#daily-title{scroll-margin-top:12px}
 body.family-large-text .day-actions{grid-template-columns:1fr}
+
+.family-calendar .diary-report{display:block;margin:16px 0 0 auto;max-width:100%}
+.index-description{font-weight:400}
+#overlay .suggestions{position:relative;min-width:0;margin:0 0 15px;font:500 14px/1.5 system-ui,sans-serif}
+.suggestions>label{display:block}
+.suggest-input{position:relative;margin-top:6px}
+body #overlay #dialog-body .suggest-input input:not([type=checkbox]):not([type=radio]){
+  padding-right:48px;margin:0;text-overflow:ellipsis
+}
+#overlay .suggest-toggle{
+  position:absolute;inset:1px 1px 1px auto;width:44px;min-height:44px;padding:0;
+  border:0;border-radius:0 11px 11px 0;background:transparent;color:var(--primary);
+  display:grid;place-items:center
+}
+.suggest-toggle[aria-expanded=true] svg{transform:rotate(180deg)}
+.suggest-list{
+  position:absolute;z-index:1;inset:calc(100% + 4px) 0 auto;
+  margin:0;max-height:min(310px,38dvh);overflow:auto;overscroll-behavior:contain;
+  border:1px solid var(--line);border-radius:14px;background:white;
+  box-shadow:0 8px 22px #392e3b20;font:400 16px/1.4 system-ui,sans-serif;
+  scroll-margin-bottom:16px;overflow-wrap:anywhere
+}
+.suggest-title{padding:9px 12px;font-size:14px;font-weight:650;color:var(--primary);background:var(--soft)}
+.suggest-list [role=option]{padding:11px 13px;min-height:44px;cursor:pointer;border-bottom:1px solid #eee7ee}
+.other-medicines{background:#fff9ec;border-inline-start:4px solid #b8761c;color:#714107}
+.other-medicines .suggest-title{background:#ffedca;color:#673b0c}
+.suggest-list [role=option][aria-selected=true]{color:white;background:var(--primary)}
+@media(hover:hover){
+  .suggest-list [role=option]:hover{color:white;background:var(--primary)}
+}
+.intake-quantity{align-items:end}
+#overlay .suggestions + .hint,.intake-quantity + .hint{margin-top:-6px}
+#overlay .suggestions label{display:inline-block}
+#overlay .suggestions:focus-within{z-index:1}
+#overlay .suggestions:has(input:disabled) .suggest-input{opacity:.6}
+@media(max-width:480px){
+  .family-calendar .diary-report{width:100%}
+  .intake-quantity{grid-template-columns:1fr}
+  #range-form .row.actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #range-form .row.actions [type=submit]{grid-column:1/-1}
+  #range-form .row.actions button{padding-inline:7px}
+}
+
+/* At large text sizes a long sticky heading can cover the entire form.
+   Keep only the return control pinned while the title scrolls with the page. */
+@media screen {
+  body.family-large-text #overlay:not(.family-patients-dialog) .dialoghead{display:contents}
+  body.family-large-text #overlay:not(.family-patients-dialog) .dialoghead h2{
+    padding:14px;background:white;hyphens:auto
+  }
+  body.family-large-text #overlay:not(.family-patients-dialog) .dialoghead .quiet{
+    display:block;position:sticky;top:0;z-index:3;width:100%;white-space:normal;
+    border-radius:0;border-bottom:1px solid var(--line);text-align:right
+  }
+  body.family-large-text #overlay .intake-quantity{grid-template-columns:1fr}
+}

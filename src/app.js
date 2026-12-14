@@ -1,6 +1,7 @@
 import * as M from './model.js';
 import * as DB from './storage.js';
 import * as V from './views.js';
+import {bindSuggestions} from './suggestions.js';
 import {esc,btn,field,area,select,check,roles,roleLabel,human,card,form,values,restore,author,emergencyCopy} from './ui.js';
 import {setupRuntime,installApp,checkUpdate,offlineStatus,version,appURL} from './runtime.js';
 const $=s=>document.querySelector(s),main=$('#main'),dialog=$('#overlay'),body=$('#dialog-body');
@@ -19,7 +20,8 @@ function syncIntake(f,draft=null){
  const opts=V.intakeOptions(state,p(),date,old);
  list.replaceChildren(...opts.map(([value,label])=>new Option(label,value)));
  list.value=opts.some(x=>x[0]===selected)?selected:'';
- const skip=f.elements.status.value==='skipped';for(const key of ['amount','unit'])f.elements[key].disabled=skip;
+ const skip=f.elements.status.value==='skipped';
+ for(const control of f.querySelectorAll('.intake-quantity input,.intake-quantity button'))control.disabled=skip;
 }
 function attachForms(root,meta){for(const f of root.querySelectorAll('form')){f._meta={...meta};if(f.id==='range-form')continue;const key=f.id+':'+(meta.id||meta.date||route)+(f.id==='assessment-form'?':'+questionId:'');const drafts=p()?M.own(state,'drafts',p().id):[];
  let draft=drafts.find(x=>x.key===key);
@@ -34,7 +36,9 @@ function attachForms(root,meta){for(const f of root.querySelectorAll('form')){f.
   f.elements.uasPreviousItch.value=previous;f.elements.q_itch.value='';
  }
  f.elements.uasDraftVersion.value=activeVersion;
-}}if(f.id==='intake-form'){if(draft?.values?.explicitStatusForm!=='1'&&draft&&!meta.id)f.elements.status.value='';f.elements.explicitStatusForm.value='1';syncIntake(f,draft?.values);}}conditional(root);}
+}}
+ if(f.id==='intake-form'||f.id==='factor-form')bindSuggestions(f);
+ if(f.id==='intake-form'){if(draft?.values?.explicitStatusForm!=='1'&&draft&&!meta.id)f.elements.status.value='';f.elements.explicitStatusForm.value='1';syncIntake(f,draft?.values);}}conditional(root);}
 function saveDrafts(){clearTimeout(draftTimer);const patientId=p()?.id;if(!patientId)return Promise.resolve();const forms=[...document.querySelectorAll('form')].filter(f=>f._dirty&&f._key&&!['profile-form','range-form'].includes(f.id));if(!forms.length)return Promise.resolve();const snapshots=forms.map(f=>({f,key:f._key,values:values(f)}));return commit(s=>{for(const snap of snapshots){const old=M.own(s,'drafts',patientId).find(x=>x.key===snap.key);M.put(s,'drafts',{id:old?.id||M.uid(),patientId,key:snap.key,values:snap.values});}}).then(()=>{for(const x of snapshots)if(JSON.stringify(values(x.f))===JSON.stringify(x.values))x.f._dirty=false;});}
 function clearDraft(s,f){if(f._key)s.drafts=s.drafts.filter(x=>!(x.patientId===state.activePatient&&x.key===f._key));}
 function hasDirty(){return dirty||!!document.querySelector('form[data-unsaved="true"]');}
@@ -133,7 +137,7 @@ case 'current-date':await openDay(M.today());break;
 case 'plan':patientRequired();show(id?'Изменить назначение':'Новое назначение',V.planForm(p(),id?getRow('plans',id):{}),{id});break;
 case 'intake':patientRequired();show('Приём препарата',V.intakeForm(state,p(),{date:entryDate}),{date:entryDate});break;
 case 'edema':patientRequired();show('Эпизод отёка',V.edemaForm({date:entryDate}),{date:entryDate});break;
-case 'factor':patientRequired();show('Наблюдение за обстоятельством',V.factorForm({date:entryDate}),{date:entryDate});break;
+case 'factor':patientRequired();show('Обстоятельство (раздражитель)',V.factorForm({date:entryDate}),{date:entryDate});break;
 case 'photo':patientRequired();show('Добавить фотографию',form('photo-form',`${field('Дата','date',entryDate,'date',`required max="${M.today()}"`)}${field('Фотография','image','','file','accept="image/png,image/jpeg,image/webp" required')}${field('Подпись','caption','','text','maxlength="300"')}<p class="hint">До 5 МБ. Фотография хранится только на устройстве.</p><button type="submit" class="full">Сохранить фотографию</button>`),{date:entryDate});break;
 case 'emergency-edit':{patientRequired();const r=M.own(state,'emergency',p().id)[0];show('Экстренный план врача',form('emergency-form',`${field('Дата плана','date',r?.date||M.today(),'date','required')}${area('План врача','text',r?.text)}${field('Фото документа — необязательно','image','','file','accept="image/png,image/jpeg,image/webp"')}${r?.photoId?check('Удалить сохранённое фото','removePhoto'):''}<button type="submit" class="full">Сохранить план</button>`),{id:r?.id,expected:r?.updatedAt});break;}
 case 'edit':{const r=getRow(el.dataset.table,id);if(el.dataset.table==='days'){await openDay(r.date);}else{const renderers={intakes:()=>V.intakeForm(state,p(),r),edema:()=>V.edemaForm(r),factors:()=>V.factorForm(r)};show('Изменить запись',renderers[el.dataset.table](),{id:r.id,expected:r.updatedAt});}break;}
@@ -184,7 +188,12 @@ else if(f.id==='day-form'){const base=recordBase(f,v),ctx=M.context(p(),v.date,v
 else if(f.id==='assessment-form'){const base=recordBase(f,v),id=meta.questionId||questionId,t=V.tool(id),answers=answersFrom(f,V.definition(t.definitionId)),ctx=M.context(p(),v.date,v.respondent),scored=NKAgePolicy.record(id,answers,ctx);if(!Number.isFinite(scored.score))throw Error(scored.details||'Не хватает ответов или данных о применимости. Черновик можно сохранить, перейдя в другой раздел.');await commit(s=>{const old=M.own(s,'assessments',p().id).find(x=>x.instrumentId===scored.record.instrumentId&&x.date===v.date);if(old)throw Error('За эту дату уже сохранена такая оценка. Если она ошибочна, удалите её в дневнике перед новой записью.');M.put(s,'assessments',{...scored.record,...base});clearDraft(s,f);});nextRoute='control';}
 else if(f.id==='plan-form'){await commit(s=>{const prev=meta.id?getRow('plans',meta.id):null;M.savePlan(s,{patientId:p().id,drug:v.drug,dose:v.dose,schedule:v.schedule,start:v.start,end:v.end,note:v.note,lineage:prev?.lineage,supersedes:prev?.id});clearDraft(s,f);});nextRoute='plans';}
 else if(f.id==='intake-form'){const base=recordBase(f,v);if(!['taken','skipped','unknown'].includes(v.status))throw Error('Укажите, что произошло с приёмом препарата.');if(!v.drug?.trim())throw Error('Укажите название препарата.');await commit(s=>{const old=meta.id?M.own(s,'intakes',base.patientId).find(r=>r.id===meta.id):null;const plan=M.resolveIntakePlan(s,base.patientId,base.date,v.planId,old);const skipped=v.status==='skipped';M.put(s,'intakes',{...base,drug:v.drug.trim(),status:v.status,time:v.time,amount:skipped?'':v.amount||'',unit:skipped?'':v.unit||'',note:v.note,planId:plan?.id||null,planSnapshot:plan},meta.expected??null);clearDraft(s,f);});}
-else if(f.id==='edema-form'||f.id==='factor-form'){const base=recordBase(f,v),table=f.id==='edema-form'?'edema':'factors';await commit(s=>{M.put(s,table,{...v,...base},meta.expected??null);clearDraft(s,f);});}
+else if(f.id==='edema-form'||f.id==='factor-form'){const base=recordBase(f,v),table=f.id==='edema-form'?'edema':'factors';
+ if(table==='factors'){
+  v.name=v.name.trim();
+  if(!v.name)throw Error('Выберите обстоятельство или впишите свой вариант.');
+ }
+ await commit(s=>{M.put(s,table,{...v,...base},meta.expected??null);clearDraft(s,f);});}
 else if(f.id==='photo-form'){const file=f.querySelector('[name=image]').files[0];await DB.checkImage(file);const base=recordBase(f,v);await commit(s=>{M.put(s,'photos',{...base,caption:v.caption,mime:file.type,size:file.size,kind:'symptoms'});clearDraft(s,f);return {add:[{id:base.id,blob:file}]};});}
 else if(f.id==='emergency-form'){if(!M.dateOK(v.date))throw Error('Проверьте дату плана.');const old=M.own(state,'emergency',p().id)[0],file=f.querySelector('[name=image]').files[0];if(file)await DB.checkImage(file);await commit(s=>{let photoId=old?.photoId||null;const add=[],remove=[];if((file||v.removePhoto)&&photoId){remove.push(photoId);s.photos=s.photos.filter(x=>x.id!==photoId);photoId=null;}if(file){photoId=M.uid();s.photos.push({id:photoId,patientId:p().id,date:v.date,mime:file.type,size:file.size,kind:'emergency',caption:'Экстренный план врача'});add.push({id:photoId,blob:file});}M.put(s,'emergency',{id:old?.id||M.uid(),patientId:p().id,date:v.date,text:v.text,photoId},meta.expected??null);clearDraft(s,f);return {add,remove};});}
 else if(f.id==='questions-form'){await commit(s=>{const old=M.own(s,'questions',p().id)[0];M.put(s,'questions',{id:old?.id||M.uid(),patientId:p().id,text:v.text});clearDraft(s,f);});keepMain=true;const d=M.period(state,p().id,from,to);$('#report-content').innerHTML=V.reportContent(state,p(),d);}
