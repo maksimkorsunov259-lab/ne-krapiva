@@ -35,7 +35,14 @@ def main():
 
         def run(*command):
             print("Running", *command, flush=True)
-            subprocess.run(command, cwd=project, env=env, check=True, timeout=240)
+            result = subprocess.run(command, cwd=project, env=env, timeout=240,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            print(result.stdout, flush=True)
+            if result.returncode:
+                if os.environ.get("GITHUB_ACTIONS") == "true":
+                    message = result.stdout[-4500:].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                    print(f"::error title={command[-1]}::{message}")
+                sys.exit(result.returncode)
 
         run(sys.executable, "tools/build.py")
         for name in ("sw.js", "src/config.js", "assets/app-qr.png", "version.json", ".nojekyll"):
