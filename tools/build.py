@@ -10,7 +10,17 @@ from qrcode.image.pure import PyPNGImage
 # Explicit backend: clean CI machines must not depend on an incidental Pillow install.
 qrcode.make(args.url,error_correction=qrcode.constants.ERROR_CORRECT_M,box_size=8,border=4,
             image_factory=PyPNGImage).save(str(ROOT/'assets/app-qr.png'))
-files=['index.html','style.css','family-header.css','family-header.js','family-author.css','family-patients.css','family-controls.css','family-calendar.css','family-calendar.js','manifest.webmanifest']+[p.relative_to(ROOT).as_posix() for p in sorted((ROOT/'src').glob('*.js'))]+[p.relative_to(ROOT).as_posix() for p in sorted((ROOT/'assets').glob('*.png')) if not p.name.startswith('icon-')]
+# Cache only published artwork. Keep the original PNG files available at their old URLs.
+assets = [
+    'assets/app-qr.png',
+    'assets/author.webp',
+    'assets/family-180.png',
+    'assets/family-192.png',
+    'assets/family-512.png',
+    'assets/family-maskable-512.png',
+    'assets/taplink-qr.png',
+]
+files=['index.html','style.css','family-header.css','family-header.js','family-author.css','family-patients.css','family-controls.css','family-calendar.css','family-calendar.js','manifest.webmanifest']+[p.relative_to(ROOT).as_posix() for p in sorted((ROOT/'src').glob('*.js'))] + assets
 build=hashlib.sha256(b''.join((ROOT/f).read_bytes() for f in files)).hexdigest()[:12]
 sw='''const PREFIX='ne-krapiva:'+new URL(self.registration.scope).pathname+':';
 const CACHE=PREFIX+BUILD;

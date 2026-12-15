@@ -5,7 +5,7 @@ import {bindSuggestions} from './suggestions.js';
 import {esc,btn,field,area,select,check,roles,roleLabel,human,card,form,values,restore,author,emergencyCopy} from './ui.js';
 import {setupRuntime,installApp,checkUpdate,offlineStatus,version,appURL} from './runtime.js';
 const $=s=>document.querySelector(s),main=$('#main'),dialog=$('#overlay'),body=$('#dialog-body');
-let state=M.empty(),ready=false,route='diary',planOrigin='guide',day=M.today(),from=M.shift(M.today(),-27),to=M.today(),questionId='',mainMeta={},modalMeta={},modalStack=[],dirty=false,loading=false;
+let state=M.empty(),ready=false,route='diary',planOrigin='guide',day=M.today(),from=M.shift(M.today(),-27),to=M.today(),questionId='',mainMeta={},modalMeta={},modalStack=[],dirty=false;
 let queue=Promise.resolve(),draftTimer,toastTimer,pendingImport=null;
 const urls=new Map(),channel='BroadcastChannel' in window?new BroadcastChannel(DB.DB_NAME):null;
 const p=()=>M.patient(state,state.activePatient);

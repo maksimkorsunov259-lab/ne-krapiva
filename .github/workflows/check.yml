@@ -7,19 +7,23 @@ permissions:
   contents: read
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: npm test
-      - run: pip install -r requirements-build.txt
-      - name: Проверить готовые файлы публикации
+      - name: Подготовить браузер
         run: |
-          python tools/build.py
-          git diff --exit-code -- src/config.js assets/app-qr.png sw.js version.json
-          test -f .nojekyll
+          python -m pip install playwright==1.58.0 -r requirements-build.txt
+          python -m playwright install --with-deps chromium
+      - name: Проверить сборку, логику и все браузерные сценарии
+        run: |
+          export CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          python tools/check.py
